@@ -128,3 +128,44 @@ main#view:has(.ops-workspace){padding-bottom:60px}
 main#view:has(.ops-workspace) .hero{border-radius:8px}
 main#view:has(.ops-workspace) .hero h1{letter-spacing:0;overflow-wrap:anywhere}
 @media(max-width:600px){.ops-toolbar select{flex:1 1 140px}.ops-toolbar .btn{flex:1 1 110px}.ops-summary{grid-template-columns:1fr}.ops-summary strong{font-size:22px}}
+
+/* Network sharing: responsive within the panel, including narrow sidebars. */
+main#view:has(.shares-panel){container-type:inline-size;min-width:0}
+.shares-panel{min-width:0;max-width:100%;box-sizing:border-box}
+.shares-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.shares-field,.shares-router{min-width:0}
+.shares-field select{display:block;width:100%;max-width:100%;min-width:0;min-height:46px;font-size:14px;text-overflow:ellipsis}
+.shares-router{margin-top:10px}
+.shares-router[hidden]{display:none!important}
+.shares-description,#shareResult{overflow-wrap:anywhere;line-height:1.8}
+.shares-panel .shares-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.shares-panel .btn{white-space:normal;min-width:0;max-width:100%;min-height:44px;justify-content:center;line-height:1.5;overflow-wrap:anywhere}
+.shares-panel .shares-actions .btn{width:100%;text-align:center}
+#shareList .tw{overflow:visible;max-width:100%}
+#shareList table{min-width:0!important;table-layout:fixed;width:100%}
+#shareList th,#shareList td{white-space:normal;overflow-wrap:anywhere;vertical-align:top}
+#shareList td .btn{margin:4px 0}
+#shareList .pill{white-space:normal;max-width:100%;text-align:center}
+html[data-layout-mode="desktop"] body:has(.shares-panel),html[data-layout-mode="desktop"] #app:has(.shares-panel){width:100%!important;min-width:0!important}
+@container (max-width:720px){
+ .shares-fields{grid-template-columns:minmax(0,1fr)}
+ #shareList .tw{border:0;background:transparent!important}
+ #shareList table,#shareList tbody{display:block;width:100%}
+ #shareList thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ #shareList tbody tr{display:grid;grid-template-columns:minmax(0,1fr);border:1px solid var(--bd);border-radius:14px;margin:0 0 12px;padding:10px;gap:0;background:var(--card)}
+ #shareList td{display:block;border:0!important;border-bottom:1px solid var(--bd)!important;padding:10px 6px;background:transparent!important}
+ #shareList td:last-child{border-bottom:0!important}
+ #shareList td:before{content:attr(data-label);display:block;font-size:12px;color:var(--dim);font-weight:700;margin-bottom:5px}
+ #shareList td .btn{width:100%}
+}
+@container (max-width:480px){.shares-panel .shares-actions{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){
+ main#view:has(.shares-panel) .hero{flex-wrap:wrap!important;padding:14px!important}
+ main#view:has(.shares-panel) .hero h1{font-size:20px;overflow-wrap:anywhere}
+ html[data-layout-mode="desktop"] #app:has(.shares-panel) #side{position:fixed!important;right:0!important;top:58px!important;width:min(290px,86vw)!important;z-index:40;transform:translateX(105%)!important}
+ html[data-layout-mode="desktop"] body.nav #app:has(.shares-panel) #side{transform:none!important}
+ html[data-layout-mode="desktop"] #app:has(.shares-panel) #burger{display:grid!important}
+ html[data-layout-mode="desktop"] #app:has(.shares-panel) .brand{min-width:0!important}
+ html[data-layout-mode="desktop"] #app:has(.shares-panel) .tclock,html[data-layout-mode="desktop"] #app:has(.shares-panel) .sys,html[data-layout-mode="desktop"] #app:has(.shares-panel) .brand small,html[data-layout-mode="desktop"] #app:has(.shares-panel) .me div:not(.av){display:none!important}
+ html[data-layout-mode="desktop"] main#view:has(.shares-panel){padding:12px!important}
+}
