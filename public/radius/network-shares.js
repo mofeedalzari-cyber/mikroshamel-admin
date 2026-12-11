@@ -43,7 +43,7 @@ window.registerRadiusNetworkShares = function(ctx) {
     if (second) nb.value = String(second.owner);
     chooseRouters(na,a,$('#shareRouterA'),first?.id);
     chooseRouters(nb,b,$('#shareRouterB'),second?.id);
-    let busy = false, verified = null;
+    let busy = false, verified = null, conflictSnapshot=null;
     const selectedIds=(network,select)=>{
       const ids=(groups.get(network.value)?.routers||[]).map(n=>String(n.id));
       return select.value==='__all__'?ids:ids.includes(select.value)?[select.value]:[];
@@ -53,7 +53,7 @@ window.registerRadiusNetworkShares = function(ctx) {
     const pairCount = () => {const s=selection();return s.p_a.length*s.p_b.length};
     const valid = () => na.value && nb.value && na.value!==nb.value && pairCount()>0 && pairCount()<=100;
     const sync = () => { check.disabled = busy || !valid() || !!result.error; save.disabled = busy || !valid() || verified !== key() || !!result.error; activate.disabled = busy || !valid() || pairCount()!==1 || !ready || !!result.error || !!runtime.error; a.disabled = b.disabled = na.disabled = nb.disabled = busy; };
-    const invalidate = () => { verified = null; const count=pairCount(); status.textContent = count>100?'الحد الأقصى 100 رابط في الطلب الواحد.':valid()?'الروابط المحددة: '+count+' — يلزم الفحص قبل الحفظ.':''; sync(); };
+    const invalidate = () => { verified = null; conflictSnapshot=null; const count=pairCount(); status.textContent = count>100?'الحد الأقصى 100 رابط في الطلب الواحد.':valid()?'الروابط المحددة: '+count+' — يلزم الفحص قبل الحفظ.':''; sync(); };
     a.onchange = b.onchange = invalidate;
     na.onchange = () => { chooseRouters(na,a,$('#shareRouterA')); invalidate(); };
     nb.onchange = () => { chooseRouters(nb,b,$('#shareRouterB')); invalidate(); };
@@ -134,16 +134,40 @@ window.registerRadiusNetworkShares = function(ctx) {
       const conflict=values[3]>0;
       const labels=['الروابط المفحوصة','كروت الشبكة الأولى','كروت الشبكة الثانية','الأرقام المتعارضة'];
       const items=labels.map((label,i)=>'<div class="share-check-metric'+(i===3?(conflict?' conflict':' clear'):'')+'"><span>'+label+'</span><strong dir="ltr">'+values[i].toLocaleString('en-US')+'</strong></div>').join('');
-      return '<div class="share-check-report"><h4>نتيجة فحص المشاركة</h4><div class="share-check-grid">'+items+'</div><p class="share-check-message '+(conflict?'conflict':'clear')+'"><strong>'+(conflict?'توجد أرقام متعارضة':'لا توجد أرقام متعارضة')+'</strong><span>'+(conflict?'يجب حل التعارضات قبل الحفظ.':'يمكن حفظ طلب المراجعة. المشاركة غير مفعّلة بعد.')+'</span></p></div>';
+      return '<div class="share-check-report"><h4>نتيجة فحص المشاركة</h4><div class="share-check-grid">'+items+'</div><p class="share-check-message '+(conflict?'conflict':'clear')+'"><strong>'+(conflict?'توجد أرقام متعارضة':'لا توجد أرقام متعارضة')+'</strong><span>'+(conflict?'يجب حل التعارضات قبل الحفظ.':'يمكن حفظ طلب المراجعة. المشاركة غير مفعّلة بعد.')+'</span></p>'+(conflict?'<div class="share-conflict-actions"><button type="button" class="btn b-blue" data-conflict-offset="0">عرض الكروت المتعارضة</button></div><div id="shareConflictDetails" aria-live="polite"></div>':'')+'</div>';
     }
+    function renderConflictRows(x,selected){
+      const rows=x.rows,total=Number(x.total),offset=Number(x.offset);
+      if(!Array.isArray(rows)||!Number.isSafeInteger(total)||total<0||!Number.isSafeInteger(offset)||offset<0||rows.length>50)throw new Error('استجابة تفاصيل غير صالحة');
+      const statusNames={new:'جديد',used:'مستخدم',expired:'منتهي',disabled:'معطّل',active:'فعّال'};
+      const statusTag=v=>'<span class="share-conflict-status '+(v==='expired'||v==='disabled'?'inactive':v==='new'?'fresh':'')+'">'+esc(statusNames[v]||v||'غير محدد')+'</span>';
+      const cell=(name,plan,state)=>'<div class="share-conflict-owner"><strong>'+esc(name)+'</strong><div><small>الباقة</small><span>'+esc(plan||'بدون باقة')+'</span></div><div><small>حالة الكرت المسجلة</small>'+statusTag(state)+'</div></div>';
+      const entries=rows.map(r=>'<article class="share-conflict-card"><header><small>رقم الكرت المتعارض</small><bdi dir="ltr">'+esc(r.username)+'</bdi></header><div class="share-conflict-owners">'+cell(selected.nameA,r.plan_a,r.status_a)+cell(selected.nameB,r.plan_b,r.status_b)+'</div></article>').join('');
+      return '<div class="share-conflict-list"><h4>الكروت المتعارضة ('+total.toLocaleString('en-US')+')</h4><p class="share-conflict-hint">عرض للقراءة فقط. حالة الكرت هي الحالة المسجلة في قاعدة البيانات، ولا تثبت وحدها صلاحية الرصيد أو الوقت المتبقي.</p>'+(!rows.length?'<div class="note">لا توجد تعارضات في هذه الصفحة. أعد الفحص إذا تغيرت البيانات.</div>':entries)+'<div class="share-conflict-pagination"><button type="button" class="btn sm" data-conflict-offset="'+Math.max(0,offset-50)+'" '+(offset===0?'disabled':'')+'>السابق</button><span>'+(rows.length?(offset+1)+' – '+(offset+rows.length):'0')+' من '+total+'</span><button type="button" class="btn sm" data-conflict-offset="'+(offset+50)+'" '+(offset+50>=total?'disabled':'')+'>التالي</button></div></div>';
+    }
+    status.addEventListener('click',async event=>{
+      const button=event.target.closest('[data-conflict-offset]');
+      if(!button||button.disabled||busy||!conflictSnapshot||conflictSnapshot.key!==key())return;
+      const selected=conflictSnapshot,offset=Number(button.dataset.conflictOffset),details=status.querySelector('#shareConflictDetails');
+      if(!details||!Number.isSafeInteger(offset)||offset<0)return;
+      busy=true;sync();button.disabled=true;details.textContent='جارٍ تحميل الكروت المتعارضة…';
+      try{
+        const x=await rpc('radius_share_conflicts_v1',{p_nas_a:selected.a,p_nas_b:selected.b,p_offset:offset});
+        if(!alive()||selected!==conflictSnapshot||selected.key!==key())return;
+        if(x?.ok!==true||String(x.owner_a)!==selected.ownerA||String(x.owner_b)!==selected.ownerB||Number(x.offset)!==offset)throw new Error('تعذر تأكيد بيانات الشبكتين');
+        details.innerHTML=renderConflictRows(x,selected);
+      }catch(e){if(alive()&&selected===conflictSnapshot&&selected.key===key())details.textContent=e.message;}
+      finally{busy=false;button.disabled=false;sync();}
+    });
     check.onclick = async () => {
       if (busy || !valid()) return;
-      busy = true; verified = null; sync(); status.textContent = 'جارٍ فحص الشبكتين…';
+      busy = true; verified = null; conflictSnapshot=null; sync(); status.textContent = 'جارٍ فحص الشبكتين…';
       try {
         const x = await rpc('radius_share_batch_review_v1',{...selection(),p_save:false}); if (!alive()) return;
         if(x?.ok!==true || Number(x.pairs)!==pairCount())throw new Error('تعذر تأكيد فحص جميع الروابط');
         const c = Number(x.duplicate_usernames); if (!Number.isSafeInteger(c) || c < 0) throw new Error('استجابة فحص غير صالحة');
         status.innerHTML = renderShareCheck(x);
+        if(c){const chosen=selection();conflictSnapshot={key:key(),a:chosen.p_a[0],b:chosen.p_b[0],ownerA:na.value,ownerB:nb.value,nameA:groups.get(na.value)?.name||'الشبكة الأولى',nameB:groups.get(nb.value)?.name||'الشبكة الثانية'};}
         if (!c) verified = key();
       } catch(e) { if(alive()) status.textContent = e.message; } finally { busy = false; sync(); }
     };

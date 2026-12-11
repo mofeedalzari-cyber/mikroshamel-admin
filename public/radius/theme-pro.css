@@ -417,3 +417,24 @@ html[data-theme="light"] #shareResult .conflict strong{color:#a51f35!important}
 html[data-theme="dark"] #shareResult .conflict strong{color:#ffabb9!important}
 @container (min-width:720px){html[data-theme] #shareResult .share-check-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:340px){html[data-theme] #shareResult .share-check-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Read-only duplicate card details. */
+html[data-theme] #shareResult .share-conflict-actions{margin-top:10px;display:flex}
+html[data-theme] #shareResult .share-conflict-list{margin-top:14px;min-width:0}
+html[data-theme] #shareResult .share-conflict-hint{font-size:12px;color:var(--dim)!important;line-height:1.7}
+html[data-theme] #shareResult .share-conflict-card{padding:12px;margin:10px 0;border:1px solid var(--bd);border-radius:12px;background:var(--card2);min-width:0}
+html[data-theme] #shareResult .share-conflict-card header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;border-bottom:1px solid var(--bd);padding-bottom:10px;margin-bottom:10px}
+html[data-theme] #shareResult .share-conflict-card header small{color:var(--dim)!important}
+html[data-theme] #shareResult .share-conflict-card header bdi{color:var(--tx)!important;font-size:18px;font-weight:800;overflow-wrap:anywhere}
+html[data-theme] #shareResult .share-conflict-owners{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+html[data-theme] #shareResult .share-conflict-owner{background:var(--card);border:1px solid var(--bd);padding:10px;border-radius:9px;min-width:0;overflow-wrap:anywhere}
+html[data-theme] #shareResult .share-conflict-owner strong{display:block;margin-bottom:8px;color:var(--tx)!important}
+html[data-theme] #shareResult .share-conflict-owner>div{display:flex;flex-direction:column;gap:2px;margin-top:6px}
+html[data-theme] #shareResult .share-conflict-owner small{font-size:11px;color:var(--dim)!important}
+html[data-theme] #shareResult .share-conflict-status{font-weight:700;color:var(--tx)!important}
+html[data-theme="light"] #shareResult .share-conflict-status.inactive{color:#a51f35!important}
+html[data-theme="dark"] #shareResult .share-conflict-status.inactive{color:#ffabb9!important}
+html[data-theme="light"] #shareResult .share-conflict-status.fresh{color:#08653c!important}
+html[data-theme="dark"] #shareResult .share-conflict-status.fresh{color:#79e6ad!important}
+html[data-theme] #shareResult .share-conflict-pagination{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
+@container (max-width:420px){html[data-theme] #shareResult .share-conflict-owners{grid-template-columns:minmax(0,1fr)}}
