@@ -27,7 +27,7 @@ window.registerRadiusNetworkShares = function(ctx) {
       return groups.get(String(owner))?.name || 'شبكة غير متاحة';
     };
     V.innerHTML = heading + '<div class="note">' + (runtime.error ? 'تعذر التحقق من حالة الإصدار؛ التفعيل مغلق احترازيًا.' : ready ? 'يمكن للمدير المركزي إدارة تفعيل الروابط بعد فحص التعارضات.' : 'التفعيل مقفل حتى اكتمال اختبارات الخدمة الفعلية. حفظ الرابط لا يفعّل تسجيل الدخول.') + '</div>' +
-      `<div class="panel shares-panel"><h3>إعداد رابط مشاركة</h3><div class="shares-fields"><div class="shares-field"><label for="shareNetworkA">الشبكة الأولى</label><select id="shareNetworkA">${networkOptions}</select><div id="shareRouterA" class="shares-router" hidden><label for="shareA">الراوتر داخل الشبكة</label><select id="shareA"></select></div></div><div class="shares-field"><label for="shareNetworkB">الشبكة الثانية</label><select id="shareNetworkB">${networkOptions}</select><div id="shareRouterB" class="shares-router" hidden><label for="shareB">الراوتر داخل الشبكة</label><select id="shareB"></select></div></div></div><p class="shares-description">المشاركة بالاتجاهين، مع بقاء كل كرت وبيانات مبيعاته لدى مالكه.</p><div class="acts shares-actions">${btn('shareCheck','فحص التعارضات','b-blue')}${btn('shareSave','حفظ طلب مراجعة','b-em')}${btn('shareActivate','تفعيل المشاركة مباشرة','b-em')}</div><div id="shareResult" role="status" aria-live="polite"></div></div>` +
+      `<div class="panel shares-panel"><h3>إعداد رابط مشاركة</h3><div class="shares-fields"><div class="shares-field"><label for="shareNetworkA">الشبكة الأولى</label><select id="shareNetworkA">${networkOptions}</select><div id="shareRouterA" class="shares-router" hidden><label for="shareA">الراوتر داخل الشبكة</label><select id="shareA"></select></div></div><div class="shares-field"><label for="shareNetworkB">الشبكة الثانية</label><select id="shareNetworkB">${networkOptions}</select><div id="shareRouterB" class="shares-router" hidden><label for="shareB">الراوتر داخل الشبكة</label><select id="shareB"></select></div></div></div><p class="shares-description">المشاركة بالاتجاهين، مع بقاء كل كرت وبيانات مبيعاته لدى مالكه. اختيار الجميع يشمل الراوترات المؤهلة حاليًا، ويُحفظ كل زوج كرابط منفصل للمراجعة؛ التفعيل الجماعي غير متاح.</p><div class="acts shares-actions">${btn('shareCheck','فحص التعارضات','b-blue')}${btn('shareSave','حفظ طلب مراجعة','b-em')}${btn('shareActivate','تفعيل المشاركة مباشرة','b-em')}</div><div id="shareResult" role="status" aria-live="polite"></div></div>` +
       '<div class="panel shares-panel shares-list-panel"><h3>طلبات المشاركة</h3><div id="shareList"></div></div>';
     const a = $('#shareA'), b = $('#shareB'), status = $('#shareResult'), save = $('#shareSave'), check = $('#shareCheck'), activate = $('#shareActivate');
     const first = eligible.find(n => n.name === 'MikroTik6' && n.nas_ip === '10.99.2.100');
@@ -35,7 +35,7 @@ window.registerRadiusNetworkShares = function(ctx) {
     const na = $('#shareNetworkA'), nb = $('#shareNetworkB');
     function chooseRouters(network, select, wrapper, preferred) {
       const routers = groups.get(network.value)?.routers || [];
-      select.innerHTML = '<option value="">اختر الراوتر</option>' + routers.map((n,i)=>`<option value="${esc(n.id)}">${esc(n.name || 'راوتر ' + (i+1))}</option>`).join('');
+      select.innerHTML = '<option value="">اختر الراوتر</option>' + (routers.length>1 ? '<option value="__all__">جميع راوترات الشبكة ('+routers.length+')</option>' : '') + routers.map((n,i)=>`<option value="${esc(n.id)}">${esc(n.name || 'راوتر ' + (i+1))}</option>`).join('');
       wrapper.hidden = routers.length < 2;
       select.value = preferred && routers.some(n=>String(n.id)===String(preferred)) ? String(preferred) : routers.length===1 ? String(routers[0].id) : '';
     }
@@ -44,11 +44,16 @@ window.registerRadiusNetworkShares = function(ctx) {
     chooseRouters(na,a,$('#shareRouterA'),first?.id);
     chooseRouters(nb,b,$('#shareRouterB'),second?.id);
     let busy = false, verified = null;
-    const selection = () => ({p_nas_a:a.value,p_nas_b:b.value});
-    const key = () => a.value + ':' + b.value;
-    const valid = () => a.value && b.value && a.value !== b.value && eligible.find(n => n.id === a.value)?.owner !== eligible.find(n => n.id === b.value)?.owner;
-    const sync = () => { check.disabled = busy || !valid() || !!result.error; save.disabled = busy || !valid() || verified !== key() || !!result.error; activate.disabled = busy || !valid() || !ready || !!result.error || !!runtime.error; a.disabled = b.disabled = na.disabled = nb.disabled = busy; };
-    const invalidate = () => { verified = null; status.textContent = ''; sync(); };
+    const selectedIds=(network,select)=>{
+      const ids=(groups.get(network.value)?.routers||[]).map(n=>String(n.id));
+      return select.value==='__all__'?ids:ids.includes(select.value)?[select.value]:[];
+    };
+    const selection = () => ({p_a:selectedIds(na,a),p_b:selectedIds(nb,b)});
+    const key = () => JSON.stringify(selection());
+    const pairCount = () => {const s=selection();return s.p_a.length*s.p_b.length};
+    const valid = () => na.value && nb.value && na.value!==nb.value && pairCount()>0 && pairCount()<=100;
+    const sync = () => { check.disabled = busy || !valid() || !!result.error; save.disabled = busy || !valid() || verified !== key() || !!result.error; activate.disabled = busy || !valid() || pairCount()!==1 || !ready || !!result.error || !!runtime.error; a.disabled = b.disabled = na.disabled = nb.disabled = busy; };
+    const invalidate = () => { verified = null; const count=pairCount(); status.textContent = count>100?'الحد الأقصى 100 رابط في الطلب الواحد.':valid()?'الروابط المحددة: '+count+' — يلزم الفحص قبل الحفظ.':''; sync(); };
     a.onchange = b.onchange = invalidate;
     na.onchange = () => { chooseRouters(na,a,$('#shareRouterA')); invalidate(); };
     nb.onchange = () => { chooseRouters(nb,b,$('#shareRouterB')); invalidate(); };
@@ -61,8 +66,8 @@ window.registerRadiusNetworkShares = function(ctx) {
       const pilotStates = new Map(await Promise.all(pilotRows.map(async x => [x.id, await rpc('radius_share_pilot_status_v1',{p_id:x.id}).catch(e=>({error:e.message}))])));
       if (!alive()) return;
       list.innerHTML = table([
-        ['الشبكة الأولى',x => esc(networkName(x.nas_a,x.ip_a,x.owner_a))],
-        ['الشبكة الثانية',x => esc(networkName(x.nas_b,x.ip_b,x.owner_b))],
+        ['الشبكة الأولى',x => esc(networkName(x.nas_a,x.ip_a,x.owner_a))+'<br><small>'+esc(x.name_a||x.ip_a||'')+'</small>'],
+        ['الشبكة الثانية',x => esc(networkName(x.nas_b,x.ip_b,x.owner_b))+'<br><small>'+esc(x.name_b||x.ip_b||'')+'</small>'],
         ['الحالة',x => x.status === 'cancelled' ? pill('p-r','ملغى') : runtime.error ? pill('p-y','تعذر التحقق من حالة التفعيل') : runtimeLinks.get(x.id) ? pill('p-y','مفعّل إداريًا') : pill('p-y','غير مفعّل')],
         ['اختبار كرت واحد',x => {
           const p = pilotStates.get(x.id); if (!p) return '—';
@@ -114,17 +119,18 @@ window.registerRadiusNetworkShares = function(ctx) {
       if (busy || !valid()) return;
       busy = true; verified = null; sync(); status.textContent = 'جارٍ فحص الشبكتين…';
       try {
-        const x = await rpc('radius_share_preflight',selection()); if (!alive()) return;
+        const x = await rpc('radius_share_batch_review_v1',{...selection(),p_save:false}); if (!alive()) return;
+        if(x?.ok!==true || Number(x.pairs)!==pairCount())throw new Error('تعذر تأكيد فحص جميع الروابط');
         const c = Number(x.duplicate_usernames); if (!Number.isSafeInteger(c) || c < 0) throw new Error('استجابة فحص غير صالحة');
-        status.textContent = `كروت الشبكة الأولى: ${x.cards_a} | الثانية: ${x.cards_b} | أرقام متعارضة: ${c}. ` + (c ? 'يجب حل تعارض الأرقام قبل المتابعة.' : 'يمكن حفظ طلب المراجعة، لكن المصادقة لا تزال معزولة.');
+        status.textContent = `الروابط المفحوصة: ${x.pairs} | كروت الشبكة الأولى: ${x.cards_a} | الثانية: ${x.cards_b} | أرقام متعارضة: ${c}. ` + (c ? 'يجب حل تعارض الأرقام قبل المتابعة.' : 'يمكن حفظ طلب المراجعة، لكن المصادقة لا تزال معزولة.');
         if (!c) verified = key();
       } catch(e) { if(alive()) status.textContent = e.message; } finally { busy = false; sync(); }
     };
     activate.onclick = async () => {
-      if (busy || !ready || runtime.error || result.error || !valid()) return;
-      const selected = selection();
+      if (busy || !ready || runtime.error || result.error || !valid() || pairCount()!==1) return;
+      const snapshot=key(), chosen=selection(), selected={p_nas_a:chosen.p_a[0],p_nas_b:chosen.p_b[0]};
       if (!await confirmBox('تفعيل المشاركة بالاتجاهين','يفحص الخادم الشبكتين والتعارضات والجاهزية، وينشئ الرابط أو يستخدم الرابط الموجود ثم يفعّله في عملية واحدة.','تفعيل المشاركة')) return;
-      if (!alive() || busy || selected.p_nas_a !== a.value || selected.p_nas_b !== b.value || !valid()) return;
+      if (!alive() || busy || snapshot!==key() || !valid() || pairCount()!==1) return;
       busy = true; sync(); status.textContent = 'جارٍ التحقق والتفعيل…';
       try {
         const x = await rpc('radius_share_activate_pair_v1', selected);
@@ -136,11 +142,11 @@ window.registerRadiusNetworkShares = function(ctx) {
     };
     save.onclick = async () => {
       if (busy || verified !== key() || !valid()) return;
-      const selected = selection();
-      if (!await confirmBox('حفظ طلب مشاركة','يُحفظ رابط بانتظار المراجعة فقط، ولا تتغير صلاحيات تسجيل الدخول.','حفظ الطلب')) return;
-      if (!alive() || selected.p_nas_a !== a.value || selected.p_nas_b !== b.value || verified !== key() || busy) return;
+      const snapshot=key(), selected=selection(), count=pairCount();
+      if (!await confirmBox('حفظ طلب مشاركة','عدد الروابط المحددة: '+count+'؛ تُحفظ للمراجعة فقط ولا تتغير صلاحيات تسجيل الدخول.','حفظ الطلب')) return;
+      if (!alive() || snapshot!==key() || verified !== key() || busy || !valid()) return;
       busy = true; sync();
-      try { await rpc('radius_share_draft_save',selected); toast('حُفظ طلب المراجعة — غير مفعّل'); if(alive()) await R.shares(alive); }
+      try { const x=await rpc('radius_share_batch_review_v1',{...selected,p_save:true}); if(x?.ok!==true||Number(x.pairs)!==count||Number(x.saved)+Number(x.existing)!==count)throw new Error('تعذر تأكيد حفظ الروابط'); toast('حُفظ '+x.saved+' رابط للمراجعة • موجود مسبقًا '+x.existing+' — دون تفعيل جديد'); if(alive()) await R.shares(alive); }
       catch(e) { if(alive()) status.textContent = e.message; } finally { busy = false; sync(); }
     };
     sync();
