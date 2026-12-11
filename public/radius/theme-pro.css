@@ -397,3 +397,23 @@ input.tg[type="checkbox"]{width:42px!important;min-width:42px!important;height:2
 .tunnel-pager .btn{min-width:90px;min-height:42px}
 @container (max-width:900px){.tunnel-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.tunnel-query,.tunnel-reset{grid-column:1/-1}}
 @container (max-width:420px){.tunnel-controls{grid-template-columns:minmax(0,1fr)}.tunnel-query,.tunnel-reset{grid-column:auto}}
+
+/* Sharing preflight summary: isolated from existing table and panel rules. */
+html[data-theme] #shareResult .share-check-report{margin-top:14px;padding:14px;border:1px solid var(--bd);border-radius:14px;background:var(--card);color:var(--tx)!important;min-width:0}
+html[data-theme] #shareResult .share-check-report h4{margin:0 0 12px;font-size:15px;font-weight:800;color:var(--tx)!important}
+html[data-theme] #shareResult .share-check-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
+html[data-theme] #shareResult .share-check-metric{display:flex;flex-direction:column;gap:5px;padding:10px;border:1px solid var(--bd);background:var(--card2);border-radius:10px;min-width:0}
+html[data-theme] #shareResult .share-check-metric span{font-size:12px;line-height:1.6;color:var(--dim)!important;overflow-wrap:normal}
+html[data-theme] #shareResult .share-check-metric strong{font-size:22px;line-height:1.35;text-align:start;font-variant-numeric:tabular-nums;color:var(--tx)!important;overflow-wrap:anywhere}
+html[data-theme] #shareResult .share-check-message{display:flex;flex-direction:column;gap:3px;margin:12px 0 0;padding:10px 12px;border:1px solid var(--bd);border-radius:10px;line-height:1.6;font-size:13px}
+html[data-theme] #shareResult .share-check-message span{color:var(--tx)!important;font-size:12px}
+html[data-theme="light"] #shareResult .clear{background:#e8f6ee;border-color:#a6d8bb}
+html[data-theme="dark"] #shareResult .clear{background:#102d24;border-color:#245f47}
+html[data-theme="light"] #shareResult .clear strong{color:#08653c!important}
+html[data-theme="dark"] #shareResult .clear strong{color:#79e6ad!important}
+html[data-theme="light"] #shareResult .conflict{background:#fcecef;border-color:#efb4be}
+html[data-theme="dark"] #shareResult .conflict{background:#361b28;border-color:#834253}
+html[data-theme="light"] #shareResult .conflict strong{color:#a51f35!important}
+html[data-theme="dark"] #shareResult .conflict strong{color:#ffabb9!important}
+@container (min-width:720px){html[data-theme] #shareResult .share-check-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:340px){html[data-theme] #shareResult .share-check-grid{grid-template-columns:minmax(0,1fr)}}

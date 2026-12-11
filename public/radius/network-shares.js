@@ -128,6 +128,14 @@ window.registerRadiusNetworkShares = function(ctx) {
         catch(e) { toast(e.message,true); } finally { busy = false; el.disabled = false; sync(); }
       });
     }
+    function renderShareCheck(x){
+      const values=[x.pairs,x.cards_a,x.cards_b,x.duplicate_usernames].map(v=>v==null||v===''||typeof v==='boolean'?NaN:Number(v));
+      if(values.some(v=>!Number.isSafeInteger(v)||v<0))throw new Error('استجابة فحص غير صالحة');
+      const conflict=values[3]>0;
+      const labels=['الروابط المفحوصة','كروت الشبكة الأولى','كروت الشبكة الثانية','الأرقام المتعارضة'];
+      const items=labels.map((label,i)=>'<div class="share-check-metric'+(i===3?(conflict?' conflict':' clear'):'')+'"><span>'+label+'</span><strong dir="ltr">'+values[i].toLocaleString('en-US')+'</strong></div>').join('');
+      return '<div class="share-check-report"><h4>نتيجة فحص المشاركة</h4><div class="share-check-grid">'+items+'</div><p class="share-check-message '+(conflict?'conflict':'clear')+'"><strong>'+(conflict?'توجد أرقام متعارضة':'لا توجد أرقام متعارضة')+'</strong><span>'+(conflict?'يجب حل التعارضات قبل الحفظ.':'يمكن حفظ طلب المراجعة. المشاركة غير مفعّلة بعد.')+'</span></p></div>';
+    }
     check.onclick = async () => {
       if (busy || !valid()) return;
       busy = true; verified = null; sync(); status.textContent = 'جارٍ فحص الشبكتين…';
@@ -135,7 +143,7 @@ window.registerRadiusNetworkShares = function(ctx) {
         const x = await rpc('radius_share_batch_review_v1',{...selection(),p_save:false}); if (!alive()) return;
         if(x?.ok!==true || Number(x.pairs)!==pairCount())throw new Error('تعذر تأكيد فحص جميع الروابط');
         const c = Number(x.duplicate_usernames); if (!Number.isSafeInteger(c) || c < 0) throw new Error('استجابة فحص غير صالحة');
-        status.textContent = `الروابط المفحوصة: ${x.pairs} | كروت الشبكة الأولى: ${x.cards_a} | الثانية: ${x.cards_b} | أرقام متعارضة: ${c}. ` + (c ? 'يجب حل تعارض الأرقام قبل المتابعة.' : 'يمكن حفظ طلب المراجعة، لكن المصادقة لا تزال معزولة.');
+        status.innerHTML = renderShareCheck(x);
         if (!c) verified = key();
       } catch(e) { if(alive()) status.textContent = e.message; } finally { busy = false; sync(); }
     };
