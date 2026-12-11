@@ -26,7 +26,7 @@ window.registerRadiusNetworkShares = function(ctx) {
       if (n?.network) return n.network;
       return groups.get(String(owner))?.name || 'شبكة غير متاحة';
     };
-    V.innerHTML = heading + '<div class="note">' + (runtime.error ? 'تعذر التحقق من حالة الإصدار؛ التفعيل مغلق احترازيًا.' : ready ? 'يمكن للمدير المركزي إدارة تفعيل الروابط بعد فحص التعارضات.' : 'التفعيل مقفل حتى اكتمال اختبارات الخدمة الفعلية. حفظ الرابط لا يفعّل تسجيل الدخول.') + '</div>' +
+    V.innerHTML = heading + '<div class="note">' + (runtime.error ? 'تعذر التحقق من حالة الإصدار؛ التفعيل مغلق احترازيًا.' : ready ? 'يمكن للمدير المركزي إدارة تفعيل الروابط بعد فحص التعارضات.' : 'المشاركة قيد المراجعة.') + '</div>' +
       `<div class="panel shares-panel"><h3>إعداد رابط مشاركة</h3><div class="shares-fields"><div class="shares-field"><label for="shareNetworkA">الشبكة الأولى</label><select id="shareNetworkA">${networkOptions}</select><div id="shareRouterA" class="shares-router" hidden><label for="shareA">الراوتر داخل الشبكة</label><select id="shareA"></select></div></div><div class="shares-field"><label for="shareNetworkB">الشبكة الثانية</label><select id="shareNetworkB">${networkOptions}</select><div id="shareRouterB" class="shares-router" hidden><label for="shareB">الراوتر داخل الشبكة</label><select id="shareB"></select></div></div></div><p class="shares-description">المشاركة بالاتجاهين، مع بقاء كل كرت وبيانات مبيعاته لدى مالكه. اختيار الجميع يشمل الراوترات المؤهلة حاليًا، ويُحفظ كل زوج كرابط منفصل للمراجعة؛ التفعيل الجماعي غير متاح.</p><div class="acts shares-actions">${btn('shareCheck','فحص التعارضات','b-blue')}${btn('shareSave','حفظ طلب مراجعة','b-em')}${btn('shareActivate','تفعيل المشاركة مباشرة','b-em')}</div><div id="shareResult" role="status" aria-live="polite"></div></div>` +
       '<div class="panel shares-panel shares-list-panel"><h3>طلبات المشاركة</h3><div id="shareList"></div></div>';
     const a = $('#shareA'), b = $('#shareB'), status = $('#shareResult'), save = $('#shareSave'), check = $('#shareCheck'), activate = $('#shareActivate');
@@ -65,6 +65,7 @@ window.registerRadiusNetworkShares = function(ctx) {
       const pilotRows = rows.filter(x => x.status === 'pending_review' && [x.ip_a,x.ip_b].includes('10.99.2.100') && [x.ip_a,x.ip_b].includes('10.99.2.178'));
       const pilotStates = new Map(await Promise.all(pilotRows.map(async x => [x.id, await rpc('radius_share_pilot_status_v1',{p_id:x.id}).catch(e=>({error:e.message}))])));
       if (!alive()) return;
+      const deleteButton=x=>`<button class="btn sm b-red" data-share-delete="${esc(x.id)}" ${runtime.error||x.can_delete!==true?'disabled':''}>حذف الطلب</button>`;
       list.innerHTML = table([
         ['الشبكة الأولى',x => esc(networkName(x.nas_a,x.ip_a,x.owner_a))+'<br><small>'+esc(x.name_a||x.ip_a||'')+'</small>'],
         ['الشبكة الثانية',x => esc(networkName(x.nas_b,x.ip_b,x.owner_b))+'<br><small>'+esc(x.name_b||x.ip_b||'')+'</small>'],
@@ -75,7 +76,7 @@ window.registerRadiusNetworkShares = function(ctx) {
           if (!p.eligible && !p.enabled) return 'غير مؤهل';
           return `<span>${p.enabled ? 'الاختبار نشط للكرت' : 'اختبار محدود للكرت'} ${esc(p.test_username)}</span><br><button class="btn sm ${p.enabled ? 'b-red' : 'b-em'}" data-pilot-toggle="${esc(x.id)}" data-enabled="${p.enabled ? 'true' : 'false'}" ${!p.enabled && !p.pilot_ready ? 'disabled' : ''}>${p.enabled ? 'إيقاف اختبار الكرت' : 'بدء اختبار كرت واحد'}</button>`;
         }],
-        ['الإجراء',x => x.status === 'pending_review' ? `<button class="btn sm ${runtimeLinks.get(x.id) ? 'b-red' : 'b-em'}" data-share-toggle="${esc(x.id)}" data-enabled="${runtimeLinks.get(x.id) ? 'true' : 'false'}" ${runtime.error || (!runtimeLinks.get(x.id) && !ready) ? 'disabled' : ''}>${runtimeLinks.get(x.id) ? 'إيقاف المشاركة' : 'تفعيل المشاركة'}</button> <button class="btn sm b-red" data-share-cancel="${esc(x.id)}" ${runtime.error || runtimeLinks.get(x.id) || pilotStates.get(x.id)?.enabled ? 'disabled' : ''}>إلغاء الطلب</button>` : '—']
+        ['الإجراء',x => x.status === 'pending_review' ? `<button class="btn sm ${runtimeLinks.get(x.id) ? 'b-red' : 'b-em'}" data-share-toggle="${esc(x.id)}" data-enabled="${runtimeLinks.get(x.id) ? 'true' : 'false'}" ${runtime.error || (!runtimeLinks.get(x.id) && !ready) ? 'disabled' : ''}>${runtimeLinks.get(x.id) ? 'إيقاف المشاركة' : 'تفعيل المشاركة'}</button> <button class="btn sm b-red" data-share-cancel="${esc(x.id)}" ${runtime.error || runtimeLinks.get(x.id) || pilotStates.get(x.id)?.enabled ? 'disabled' : ''}>إلغاء الطلب</button> ${deleteButton(x)}` : deleteButton(x)]
       ], rows);
       const labels = ['الشبكة الأولى','الشبكة الثانية','الحالة','اختبار كرت واحد','الإجراء'];
       list.querySelectorAll('tbody tr').forEach(row => {
@@ -107,6 +108,18 @@ window.registerRadiusNetworkShares = function(ctx) {
           toast(enable ? 'تم حفظ حالة التفعيل الإداري' : 'تم حفظ حالة الإيقاف الإداري');
           if (alive()) await R.shares(alive);
         } catch(e) { toast(e.message,true); } finally { busy = false; el.disabled = false; sync(); }
+      });
+      V.querySelectorAll('[data-share-delete]').forEach(el => el.onclick=async()=>{
+        if(busy||runtime.error||el.disabled)return;
+        if(!await confirmBox('حذف طلب المشاركة','سيُزال الطلب من القائمة مع الاحتفاظ بسجل المراجعة والمحاسبة. لا تُحذف الكروت أو الجلسات.','حذف الطلب'))return;
+        if(!alive()||busy||el.disabled)return;
+        busy=true;el.disabled=true;sync();
+        try{
+          const x=await rpc('radius_share_draft_delete_v1',{p_id:el.dataset.shareDelete});
+          if(x?.ok!==true||x.deleted!==true||String(x.id)!==el.dataset.shareDelete)throw new Error('تعذر تأكيد حذف الطلب');
+          toast('تم حذف الطلب من القائمة');if(alive())await R.shares(alive);
+        }catch(e){toast(e.message,true)}
+        finally{busy=false;el.disabled=false;sync()}
       });
       V.querySelectorAll('[data-share-cancel]').forEach(el => el.onclick = async () => {
         if (busy || !await confirmBox('إلغاء الطلب','إلغاء طلب المراجعة فقط، دون تغيير المصادقة.','إلغاء الطلب')) return;
