@@ -466,7 +466,7 @@ html[data-layout-mode="phone"] .tabs { width:100% !important; overflow-x:auto !i
 html[data-layout-mode="phone"] .tabs button { flex:0 0 auto !important; }
 html[data-layout-mode="phone"] #modal { padding:max(10px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom)) !important; }
 html[data-layout-mode="phone"] #mbox { max-height:calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important; }
-@media (min-width: 901px) {
+@media (min-width: 1101px) {
 html[data-layout-mode="desktop"] body { min-width:0 !important; width:100% !important; max-width:100% !important; overflow-x:hidden !important; }
 html[data-layout-mode="desktop"] #app { min-width:0 !important; width:100% !important; }
 html[data-layout-mode="desktop"] #top { height:64px !important; gap:14px !important; padding-inline:18px !important; }
@@ -891,7 +891,7 @@ html[data-theme="dark"] a.btn.disabled {
 }
 
 </style>
-<link rel="stylesheet" href="/radius/theme-pro.css?v=layout3">
+<link rel="stylesheet" href="/radius/theme-pro.css?v=layout4">
 <script src="/radius/ar-display.js" defer></script>
 <script>
 (function(){try{var t=localStorage.getItem('ms_theme')||'dark';document.documentElement.setAttribute('data-theme',t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=t==='light'?'#f4f7fb':'#071226';}catch(e){document.documentElement.setAttribute('data-theme','dark');}})();
@@ -959,7 +959,7 @@ html[data-theme="dark"] a.btn.disabled {
 <script>
 (function () {
 'use strict';
-const C = window.MS_CONFIG, SB = C.url, KEY = C.anonKey, SK = 'ms_session', VER = 'v4.59.1-central-radius';
+const C = window.MS_CONFIG, SB = C.url, KEY = C.anonKey, SK = 'ms_session', VER = 'v4.59.2-central-radius';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 function setTheme(theme){
   const t=theme==='light'?'light':'dark';
@@ -1026,8 +1026,13 @@ function confirmBox(title, body, ok = 'تأكيد', danger = false, typed = null
 }
 async function run(fn, okMsg, after) { try { const r = await fn(); okMsg && toast(okMsg); after ? after(r) : route(); return r; } catch (e) { toast(e.message, true); } }
 const pill = (c, t) => `<span class="pill ${c}">${esc(t)}</span>`;
-const table = (cols, rows, empty = 'لا توجد بيانات') => !rows || !rows.length ? `<div class="tw"><div class="empty">${esc(empty)}</div></div>` :
-  `<div class="tw ${cols.length <= 3 ? 'tw-compact' : 'tw-wide'}" role="region" aria-label="جدول البيانات" tabindex="0" style="--table-cols:${cols.length}"><table><thead><tr>${cols.map((c, j) => `<th scope="col"${c[0] ? ` data-sort="${j}" title="اضغط للفرز"` : ''}>${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr>${cols.map(c => `<td>${c[1](r, i)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+const table = (cols, rows, empty = 'لا توجد بيانات') => {
+  if (!rows || !rows.length) return `<div class="tw"><div class="empty">${esc(empty)}</div></div>`;
+  const wide = cols.length >= 4;
+  const label = c => c[0] || 'الإجراءات';
+  const content = `<div class="tw ${wide ? 'tw-wide' : 'tw-compact'}" role="region" aria-label="جدول البيانات" tabindex="0" style="--table-cols:${cols.length}"><table><thead><tr>${cols.map((c,j)=>`<th scope="col"${c[0] ? ` data-sort="${j}" title="اضغط للفرز"` : ''}>${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${rows.map((r,i)=>`<tr>${cols.map((c,j)=>`<td data-label="${esc(label(c))}" class="${j===0?'cell-primary ':''}${!c[0]||/^(الإجراء|الإجراءات|العمليات|التحكم)$/.test(c[0])?'cell-actions':''}">${c[1](r,i)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  return wide ? `<div class="data-table-shell"><div class="table-mode"><button type="button" class="btn sm table-layout-toggle" data-table-layout aria-pressed="false">عرض كجدول</button><small>كل البيانات ظاهرة في البطاقات</small></div>${content}</div>` : content;
+};
 const tile = (cls, ic, val, lbl, sub = '') => `<div class="tile ${cls}"><div class="ti">${I(ic)}</div><div><b>${val}</b><span>${esc(lbl)}</span>${sub ? `<small>${sub}</small>` : ''}</div></div>`;
 const panel = (title, ic, body, right = '') => `<div class="panel"><h3>${I(ic)}${esc(title)}${right ? `<span class="r">${right}</span>` : ''}</h3>${body}</div>`;
 const hero = (title, sub, ic, act = '') => `<div class="hero"><div class="hi">${I(ic)}</div><div><h1>${esc(title)}</h1><p>${esc(sub)}</p></div>${act ? `<div class="act">${act}</div>` : ''}</div>`;
@@ -1969,7 +1974,7 @@ const AST = { ACTIVE: ['p-g', 'نشط'], TRIAL: ['p-b', 'تجريبي'], TRIALIN
 const ast = s => pill(...(AST[String(s || '').toUpperCase()] || ['p-x', s || '—']));
 R.app = async alive => {
   const t = sessionStorage.getItem('ms_apt') || 'subs';
-  V.innerHTML = hero('اشتراكات التطبيق', 'مشتركو تطبيق ميكروتك الشامل: الاشتراك، الأجهزة، الراوترات، وباقات التطبيق والأنفاق السحابية', 'card') + tabs('apT', [['subs', 'المشتركون'], ['plans', 'باقات التطبيق'], ['tun', 'الأنفاق السحابية']], t) + '<div id="apB"></div>';
+  V.innerHTML = hero('اشتراكات التطبيق', 'مشتركو تطبيق ميكروتك الشامل: الاشتراك، الأجهزة، الراوترات، وباقات التطبيق والأنفاق السحابية', 'card') + tabs('apT', [['subs', 'المشتركون'], ['plans', 'باقات التطبيق'], ['tun', 'الأنفاق السحابية']], t) + '<div id="apB" class="app-subscriptions-content"></div>';
   $$('#apT button').forEach(b => b.onclick = () => { sessionStorage.setItem('ms_apt', b.dataset.t); route(); }); const B = $('#apB');
   if (t === 'subs') {
     let q = '', f = '', L = [], cnt = {};
@@ -1982,7 +1987,7 @@ R.app = async alive => {
       $('#apS').innerHTML = `<div class="tiles">${tile('t-blue', 'users', fmt(L.length), 'المشتركون (نتيجة البحث)')}${tile('t-green', 'check', fmt(c('ACTIVE')), 'نشط')}${tile('t-cyan', 'play', fmt(c('TRIAL') + c('TRIALING')), 'تجريبي')}${tile('t-red', 'x', fmt(c('EXPIRED')), 'منتهي')}${tile('t-violet', 'pause', fmt(c('SUSPENDED')), 'موقوف')}${tile('t-gold', 'clock', fmt(L.filter(x => x.seconds_left > 0 && x.seconds_left < 7 * 86400).length), 'ينتهي خلال 7 أيام')}</div>` +
         table([['المشترك', x => `<b class="ltr">${esc(x.email || '—')}</b><div class="ltr" style="color:var(--faint);font-size:11.5px">${esc(x.public_id)}</div>`], ['الحالة', x => ast(x.status)], ['الباقة', x => esc(x.plan_name || x.plan || '—')], ['ينتهي', x => x.ends_at ? `${day(x.ends_at)}<div style="color:var(--faint);font-size:11.5px">${x.seconds_left > 0 ? 'متبقي ' + secs(x.seconds_left) : ''}</div>` : '—'],
           ['الجهاز', x => x.device_name ? `${esc(x.device_name)}${x.device_locked ? ' ' + pill('p-y', 'مقفل') : ''}` : '—'], ['الراوترات', x => `${fmt(x.rt_n)} / ${x.rt_max == null ? '∞' : fmt(x.rt_max)}`], ['آخر ظهور', x => ago(x.last_seen_at)],
-          ['الإجراءات', (x, i) => `<div class="acts"><button class="btn sm b-em" data-ac="${i}">تفعيل باقة</button><button class="btn sm" data-dy="${i}">الأيام</button><button class="btn sm b-blue" data-mo="${i}">المزيد</button></div>`]], R2, 'لا يوجد مشتركون');
+          ['الإجراءات', (x, i) => `<div class="acts"><button class="btn sm b-em" data-ac="${i}">تفعيل باقة</button><button class="btn sm" data-dy="${i}">تعديل المدة</button><button class="btn sm b-blue" data-mo="${i}">التفاصيل</button></div>`]], R2, 'لا يوجد مشتركون');
       ON('[data-ac]', 'click', b => activate(R2[b.dataset.ac])); ON('[data-dy]', 'click', b => days(R2[b.dataset.dy])); ON('[data-mo]', 'click', b => more(R2[b.dataset.mo]));
     };
     const activate = async x => { const pl = (await rpc('admin_list_plans').catch(() => [])).filter(p => p.active);
@@ -2008,7 +2013,7 @@ R.app = async alive => {
       $$('[data-rn]', $('#mbox')).forEach(b => b.onclick = () => { const r = rt.find(z => z.id === b.dataset.rn); modal(`<h3>تسمية الراوتر</h3><input id="rr" value="${esc(r.name || '')}"><div class="mact"><button class="btn b-em" id="rs">حفظ</button><button class="btn" id="rb">رجوع</button></div>`); $('#rb').onclick = back; $('#rs').onclick = () => run(() => rpc('admin_router_rename', { p_id: r.id, p_name: $('#rr').value }), 'حُفظ', back); });
       $$('[data-rx]', $('#mbox')).forEach(b => b.onclick = async () => { if (await confirmBox('حذف الراوتر', 'يُحذف الراوتر ونفقه السحابي وتسجيله في الراديوس. كروت هذا الراوتر تتوقف عن الدخول.', 'حذف', true)) run(() => rpc('admin_router_remove', { p_id: b.dataset.rx }), 'حُذف', () => { load(); back(); }); });
     };
-    B.innerHTML = `<div class="panel"><div class="bar"><input id="apq" placeholder="بحث بالبريد أو المعرّف أو اسم الجهاز…" style="flex:1"><select id="apf"><option value="">كل الحالات</option>${['ACTIVE', 'TRIAL', 'EXPIRED', 'SUSPENDED'].map(k => `<option value="${k}">${AST[k][1]}</option>`).join('')}</select><button class="btn b-em" id="apg">بحث</button></div><div id="apS"></div></div>`;
+    B.innerHTML = `<div class="panel"><div class="bar app-subscriptions-search"><input id="apq" placeholder="بحث بالبريد أو المعرّف أو اسم الجهاز…" style="flex:1"><select id="apf"><option value="">كل الحالات</option>${['ACTIVE', 'TRIAL', 'EXPIRED', 'SUSPENDED'].map(k => `<option value="${k}">${AST[k][1]}</option>`).join('')}</select><button class="btn b-em" id="apg">بحث</button></div><div id="apS"></div></div>`;
     $('#apg').onclick = () => { q = $('#apq').value.trim(); load(); }; $('#apq').onkeydown = e => { if (e.key === 'Enter') { q = e.target.value.trim(); load(); } }; $('#apf').onchange = e => { f = e.target.value; draw(); };
     await load();
   } else if (t === 'plans') {
@@ -2023,7 +2028,7 @@ R.app = async alive => {
   } else {
     const L = await rpc('admin_cloud_tunnels2'); if (!alive()) return; let q = '';
     B.innerHTML = `<div class="tiles">${tile('t-blue', 'router', fmt(L.length), 'الأنفاق')}${tile('t-green', 'wifi', fmt(L.filter(x => x.last_seen_at && Date.now() - new Date(x.last_seen_at) < 864e5).length), 'نشطة خلال يوم')}${tile('t-red', 'ban', fmt(L.filter(x => x.blocked).length), 'محظورة')}<div id="mmT" style="cursor:pointer">${tile('t-gold', 'router', fmt(L.filter(x => x.nas_mismatch).length), 'راديوس عبر مسار مختلف', 'اضغط للشرح')}</div></div>
-     <div class="panel"><div class="bar"><input id="tq" placeholder="بحث بالبريد أو الراوتر أو IP…" style="flex:1"></div><div id="tt"></div></div>`;
+     <div class="panel"><div class="bar app-subscriptions-search"><input id="tq" placeholder="بحث بالبريد أو الراوتر أو IP…" style="flex:1"></div><div id="tt"></div></div>`;
     const draw = () => { const R2 = L.filter(x => !q || (x.email + ' ' + x.router_name + ' ' + x.tunnel_ip).toLowerCase().includes(q));
       $('#tt').innerHTML = table([['المشترك', x => `<span class="ltr">${esc(x.email)}</span><div>${ast(x.sub_status)}</div>`], ['الراوتر', x => esc(x.router_name || '—')], ['النفق', x => `<span class="ltr">${esc(x.tunnel_ip)}</span>`], ['المنافذ API/Winbox/Web', x => `<span class="ltr" style="font-size:12px">${esc(x.public_host)} ${x.api_port}/${x.winbox_port}/${x.web_port}</span>`], ['الراديوس', x => x.nas_ip ? `<span class="ltr">${esc(x.nas_ip)}</span> • ${fmt(x.rad_online)} متصل${x.nas_mismatch ? `<div>${x.rad_online > 0 ? pill('p-b', 'مسار مباشر — يعمل') : `<button class="btn sm b-gold" data-mm="${esc(x.router_id)}">تحقق</button>`}</div>` : ''}` : pill('p-x', 'غير مسجّل')], ['آخر ظهور', x => ago(x.last_seen_at)], ['الحالة', x => x.blocked ? pill('p-r', 'محظور') : pill('p-g', 'مسموح')],
         ['', (x, i) => `<div class="acts"><button class="btn sm" data-rn="${i}">تعديل</button><button class="btn sm ${x.blocked ? 'b-em' : 'b-gold'}" data-bl="${i}">${x.blocked ? 'رفع الحظر' : 'حظر'}</button><button class="btn sm b-red" data-rx="${i}">حذف</button></div>`]], R2.slice(0, 300), 'لا أنفاق');
@@ -2083,9 +2088,20 @@ function clock() { const d = new Date(); $('#clock').innerHTML = d.toLocaleDateS
 $('#lf').onsubmit = async e => { e.preventDefault(); $('#lerr').textContent = ''; $('#lgo').disabled = true; try { await auth({ email: $('#lemail').value.trim(), password: $('#lpass').value }, 'password'); await enter(); } catch (x) { $('#lerr').textContent = x.message; } $('#lgo').disabled = false; };
 $('#logout').onclick = logout; $('#burger').onclick = () => document.body.classList.toggle('nav'); $('#bell').onclick = () => location.hash = '#/mon';
 $('#modal').onclick = e => { if (e.target.id === 'modal') close(); };
+document.addEventListener('click', e => {
+  const toggle = e.target.closest('[data-table-layout]');
+  if (!toggle) return;
+  const shell = toggle.closest('.data-table-shell');
+  if (!shell) return;
+  const grid = shell.classList.toggle('show-table');
+  toggle.setAttribute('aria-pressed', String(grid));
+  toggle.textContent = grid ? 'عرض كبطاقات' : 'عرض كجدول';
+  const hint = shell.querySelector('.table-mode small');
+  if (hint) hint.textContent = grid ? 'مرّر أفقيًا لعرض بقية الأعمدة والفرز' : 'كل البيانات ظاهرة في البطاقات';
+});
 document.addEventListener('click', e => { const th = e.target.closest('th[data-sort]'); if (!th) return; const tb = th.closest('table').tBodies[0]; if (!tb) return;
   const j = +th.dataset.sort, dir = th.dataset.dir === 'asc' ? 'desc' : 'asc'; $$('th', th.parentNode).forEach(x => { delete x.dataset.dir; x.classList.remove('s-asc', 's-desc'); }); th.dataset.dir = dir; th.classList.add('s-' + dir);
-  const key = tr => { const t = (tr.cells[j] ? tr.cells[j].innerText : '').trim().replace(/,/g, ''); const n = parseFloat(t.replace(/[^\d.\-]/g, '')); return /^\d{4}-\d{2}-\d{2}/.test(t) ? t : (!isNaN(n) && /^[\d.\-\s]/.test(t) ? n : t); };
+  const key = tr => { const t = (tr.cells[j] ? tr.cells[j].textContent : '').trim().replace(/,/g, ''); const n = parseFloat(t.replace(/[^\d.\-]/g, '')); return /^\d{4}-\d{2}-\d{2}/.test(t) ? t : (!isNaN(n) && /^[\d.\-\s]/.test(t) ? n : t); };
   [...tb.rows].sort((a, b) => { const x = key(a), y = key(b); const r = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'ar'); return dir === 'asc' ? r : -r; }).forEach(r => tb.appendChild(r)); });
 window.addEventListener('hashchange', () => { if (ME) route(); });
 setInterval(clock, 30000); clock();

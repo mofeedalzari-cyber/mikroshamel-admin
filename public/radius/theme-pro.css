@@ -303,3 +303,86 @@ textarea{resize:vertical}
  main#view{width:100%!important;padding:0!important;overflow:visible!important}
  .tw{overflow:visible!important}
 }
+
+/* Complete button and data layout: tables stay full on wide screens, cards on narrow ones. */
+.data-table-shell{container-type:inline-size;container-name:data-table;min-width:0;max-width:100%;width:100%}
+.table-mode{display:none;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.table-mode small{color:var(--dim);font-size:12px;line-height:1.6}
+.table-layout-toggle{min-height:40px;white-space:normal}
+#shareList .table-mode{display:none!important}
+.btn{min-height:42px;line-height:1.5;max-width:100%;min-width:0;border-radius:10px;justify-content:center;align-items:center;text-align:center;white-space:normal;overflow-wrap:anywhere;vertical-align:middle}
+.btn.sm{min-height:36px;padding:7px 11px;font-size:12px}
+.btn svg{flex:none}
+.btn:disabled{cursor:not-allowed;box-shadow:none}
+.acts,.mact,.bar,.hero .act,.panel>h3 .r{gap:8px;align-items:center;flex-wrap:wrap}
+.acts>.btn,.mact>.btn{flex:0 1 auto}
+.acts>input:not([type=checkbox]):not([type=radio]),.acts>select{flex:1 1 140px;width:auto;min-width:0}
+.acts>.btn:only-child{max-width:100%}
+.tw th,.tw td{font-size:13px;line-height:1.7;padding:10px 12px}
+.tw th{font-weight:800;word-break:normal;overflow-wrap:normal}
+.tw td{vertical-align:middle;word-break:normal;overflow-wrap:anywhere}
+.tw td .ltr{direction:ltr;unicode-bidi:isolate;display:inline-block;max-width:100%;overflow-wrap:anywhere;word-break:normal}
+.tw td .pill{display:inline-flex;max-width:100%;word-break:normal;overflow-wrap:anywhere;text-align:center}
+.tw td .acts{display:flex;flex-wrap:wrap;align-items:stretch;gap:6px;min-width:112px}
+.tw td .acts>.btn{flex:1 1 90px;margin:0;min-height:36px}
+.tw td.cell-actions{min-width:150px}
+.tw.tw-wide table{min-width:calc(var(--table-cols,5)*125px)}
+.tw td.cell-primary{min-width:150px}
+.app-subscriptions-content{min-width:0;max-width:100%}
+.app-subscriptions-search{display:grid;grid-template-columns:minmax(0,2fr) minmax(130px,1fr) auto;gap:10px;align-items:center}
+.app-subscriptions-search>input:only-child{grid-column:1/-1;width:100%}
+.app-subscriptions-search>input,.app-subscriptions-search>select{width:100%!important;min-width:0!important}
+.app-subscriptions-search>.btn{min-height:42px}
+#apT{display:flex;flex-wrap:wrap;gap:6px;max-width:100%;margin-bottom:16px}
+#apT button{flex:1 1 auto;min-height:42px;line-height:1.5}
+input.tg[type="checkbox"]{width:42px!important;min-width:42px!important;height:24px!important;min-height:24px!important;padding:0!important;flex:0 0 42px!important}
+#mbox .tw{max-width:100%}
+#mbox .mact .btn{min-height:42px}
+@container data-table (max-width:940px){
+ .table-mode{display:flex}
+ .data-table-shell:not(.show-table)>.tw{overflow:visible;border:0;background:transparent!important;border-radius:0}
+ .data-table-shell:not(.show-table)>.tw table,.data-table-shell:not(.show-table)>.tw tbody{display:block;width:100%;min-width:0!important}
+ .data-table-shell:not(.show-table)>.tw thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .data-table-shell:not(.show-table)>.tw tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;border:1px solid var(--bd);border-radius:14px;margin:0 0 12px;padding:10px 12px;background:var(--card);min-width:0}
+ .data-table-shell:not(.show-table)>.tw td{display:block;min-width:0;max-width:100%;border:0!important;border-bottom:1px solid var(--bd)!important;background:transparent!important;padding:10px 4px;overflow-wrap:anywhere;white-space:normal}
+ .data-table-shell:not(.show-table)>.tw td:before{content:attr(data-label);display:block;color:var(--dim);font-size:12px;font-weight:700;line-height:1.5;margin-bottom:5px;overflow-wrap:anywhere}
+ .data-table-shell:not(.show-table)>.tw td.cell-primary,.data-table-shell:not(.show-table)>.tw td.cell-actions{grid-column:1/-1}
+ .data-table-shell:not(.show-table)>.tw td.cell-primary{font-size:14px}
+ .data-table-shell:not(.show-table)>.tw td.cell-actions,.data-table-shell:not(.show-table)>.tw td:last-child{border-bottom:0!important}
+ .data-table-shell:not(.show-table)>.tw td .acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr));gap:8px;min-width:0}
+ .data-table-shell:not(.show-table)>.tw td .acts>.btn{width:100%;min-height:44px;margin:0}
+ .data-table-shell:not(.show-table)>.tw td.cell-actions>.btn{margin:4px 3px;min-height:44px}
+ .data-table-shell.show-table>.tw{overflow:auto!important}
+}
+@container data-table (max-width:360px){
+ .data-table-shell:not(.show-table)>.tw tbody tr{grid-template-columns:minmax(0,1fr)}
+ .data-table-shell:not(.show-table)>.tw td .acts{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container (max-width:620px){
+ .app-subscriptions-search{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .app-subscriptions-search>input{grid-column:1/-1}
+ .app-subscriptions-search>.btn{width:100%;min-height:44px}
+ #apT{width:100%!important}
+ #apT button{flex:1 1 95px!important}
+ main#view .btn{min-height:44px}
+ main#view .btn.sm{min-height:38px}
+}
+@media(max-width:1100px){
+ #burger{display:grid!important}
+ #side{position:fixed!important;right:0!important;top:58px!important;width:min(290px,86vw)!important;height:calc(100dvh - 58px)!important;z-index:40;transform:translateX(105%)!important;box-shadow:var(--sh)}
+ body.nav #side{transform:none!important}
+ #wrap{min-height:calc(100dvh - 58px)}
+ #top{height:58px!important;gap:8px}
+ #top .brand{min-width:0!important}
+ #top .brand small,#top .tclock,#top .sys,#top .me>div:not(.av){display:none!important}
+ main#view{width:100%;padding-inline:12px!important}
+}
+@media(max-width:620px){
+ #mbox .mact .btn,.mact>.btn{flex:1 1 120px;min-height:44px}
+ #mbox .acts>.btn{flex:1 1 120px;min-height:44px}
+ #mbox .f2,#mbox .f3{grid-template-columns:minmax(0,1fr)!important}
+}
+@media print{
+ .table-mode{display:none!important}
+ .data-table-shell{container-type:normal}
+}
