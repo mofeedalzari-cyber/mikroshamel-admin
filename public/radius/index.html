@@ -466,8 +466,9 @@ html[data-layout-mode="phone"] .tabs { width:100% !important; overflow-x:auto !i
 html[data-layout-mode="phone"] .tabs button { flex:0 0 auto !important; }
 html[data-layout-mode="phone"] #modal { padding:max(10px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom)) !important; }
 html[data-layout-mode="phone"] #mbox { max-height:calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important; }
-html[data-layout-mode="desktop"] body { min-width:1100px !important; width:1100px !important; max-width:none !important; overflow-x:auto !important; }
-html[data-layout-mode="desktop"] #app { min-width:1100px !important; width:1100px !important; }
+@media (min-width: 901px) {
+html[data-layout-mode="desktop"] body { min-width:0 !important; width:100% !important; max-width:100% !important; overflow-x:hidden !important; }
+html[data-layout-mode="desktop"] #app { min-width:0 !important; width:100% !important; }
 html[data-layout-mode="desktop"] #top { height:64px !important; gap:14px !important; padding-inline:18px !important; }
 html[data-layout-mode="desktop"] #burger { display:none !important; }
 html[data-layout-mode="desktop"] #wrap { display:flex !important; min-height:calc(100vh - 64px) !important; }
@@ -489,6 +490,7 @@ html[data-layout-mode="desktop"] .tabs { width:auto !important; overflow:visible
 html[data-layout-mode="desktop"] .tabs button { flex:initial !important; }
 html[data-layout-mode="desktop"] #modal { padding:20px !important; }
 html[data-layout-mode="desktop"] #mbox { max-height:90vh !important; }
+}
 
 
 /* ==========================================================
@@ -889,7 +891,7 @@ html[data-theme="dark"] a.btn.disabled {
 }
 
 </style>
-<link rel="stylesheet" href="/radius/theme-pro.css?v=shares2">
+<link rel="stylesheet" href="/radius/theme-pro.css?v=layout3">
 <script src="/radius/ar-display.js" defer></script>
 <script>
 (function(){try{var t=localStorage.getItem('ms_theme')||'dark';document.documentElement.setAttribute('data-theme',t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=t==='light'?'#f4f7fb':'#071226';}catch(e){document.documentElement.setAttribute('data-theme','dark');}})();
@@ -905,7 +907,7 @@ html[data-theme="dark"] a.btn.disabled {
   function getMode(){try{var m=localStorage.getItem(key);return modes.indexOf(m)>=0?m:'auto';}catch(e){return 'auto';}}
   function applyMode(mode){
     document.documentElement.setAttribute('data-layout-mode',mode);
-    if(meta){meta.setAttribute('content',mode==='desktop'?'width=1100, initial-scale=0.35, minimum-scale=0.25, maximum-scale=3, user-scalable=yes':'width=device-width,initial-scale=1,viewport-fit=cover');}
+    if(meta){meta.setAttribute('content','width=device-width,initial-scale=1,viewport-fit=cover');}
     var b=document.getElementById('layoutModeToggle');
     if(b){b.textContent=icons[mode];b.title='وضع العرض الحالي: '+labels[mode]+' — اضغط للتبديل';b.setAttribute('aria-label',b.title);}
   }
@@ -957,7 +959,7 @@ html[data-theme="dark"] a.btn.disabled {
 <script>
 (function () {
 'use strict';
-const C = window.MS_CONFIG, SB = C.url, KEY = C.anonKey, SK = 'ms_session', VER = 'v4.59.0-central-radius';
+const C = window.MS_CONFIG, SB = C.url, KEY = C.anonKey, SK = 'ms_session', VER = 'v4.59.1-central-radius';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 function setTheme(theme){
   const t=theme==='light'?'light':'dark';
@@ -1025,7 +1027,7 @@ function confirmBox(title, body, ok = 'تأكيد', danger = false, typed = null
 async function run(fn, okMsg, after) { try { const r = await fn(); okMsg && toast(okMsg); after ? after(r) : route(); return r; } catch (e) { toast(e.message, true); } }
 const pill = (c, t) => `<span class="pill ${c}">${esc(t)}</span>`;
 const table = (cols, rows, empty = 'لا توجد بيانات') => !rows || !rows.length ? `<div class="tw"><div class="empty">${esc(empty)}</div></div>` :
-  `<div class="tw"><table><thead><tr>${cols.map((c, j) => `<th${c[0] ? ` data-sort="${j}" title="اضغط للفرز"` : ''}>${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr>${cols.map(c => `<td>${c[1](r, i)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  `<div class="tw ${cols.length <= 3 ? 'tw-compact' : 'tw-wide'}" role="region" aria-label="جدول البيانات" tabindex="0" style="--table-cols:${cols.length}"><table><thead><tr>${cols.map((c, j) => `<th scope="col"${c[0] ? ` data-sort="${j}" title="اضغط للفرز"` : ''}>${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr>${cols.map(c => `<td>${c[1](r, i)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 const tile = (cls, ic, val, lbl, sub = '') => `<div class="tile ${cls}"><div class="ti">${I(ic)}</div><div><b>${val}</b><span>${esc(lbl)}</span>${sub ? `<small>${sub}</small>` : ''}</div></div>`;
 const panel = (title, ic, body, right = '') => `<div class="panel"><h3>${I(ic)}${esc(title)}${right ? `<span class="r">${right}</span>` : ''}</h3>${body}</div>`;
 const hero = (title, sub, ic, act = '') => `<div class="hero"><div class="hi">${I(ic)}</div><div><h1>${esc(title)}</h1><p>${esc(sub)}</p></div>${act ? `<div class="act">${act}</div>` : ''}</div>`;
@@ -1069,13 +1071,24 @@ const PAGES = [
 let V, ME = null, tok = 0;
 function nav() {
   const pages = PAGES.filter(([, , , role]) => !role || ME?.role === role);
-  const links = pages.map(([k, t, i]) => '<a href="#/' + k + '" data-k="' + k + '">' + I(i) + '<span>' + esc(t) + '</span></a>').join('');
+  const sections = [
+    ['الرئيسية', ['dash']],
+    ['الشبكات والراديوس', ['vps','radius','nets','cards','shares','nas','ip']],
+    ['البيانات والمراقبة', ['db','backup','sessions','reports','mon','audit']],
+    ['الإدارة والاشتراكات', ['users','plans','reqs','app','settings']]
+  ];
+  const renderLink = ([k,t,i]) => '<a href="#/' + k + '" data-k="' + k + '">' + I(i) + '<span>' + esc(t) + '</span></a>';
+  const grouped = new Set(sections.flatMap(s=>s[1]));
+  const links = sections.map(([label,keys]) => {
+    const items = pages.filter(p=>keys.includes(p[0]));
+    return items.length ? '<div class="nav-group" aria-label="' + esc(label) + '"><div class="nav-group-title">' + esc(label) + '</div>' + items.map(renderLink).join('') + '</div>' : '';
+  }).join('') + pages.filter(p=>!grouped.has(p[0])).map(renderLink).join('');
   $('#side').innerHTML = '<div class="hd">👑 الإدارة المركزية</div>' + links + '<div class="ver"><span>الإصدار</span><b>' + VER + '</b></div>';
 }
 async function route() {
   const parts = (location.hash.replace(/^#\//, '') || 'dash').split('/'), k = parts[0], pg = R[k] ? k : 'dash'; R.arg = parts[1] || null;
   if ((pg === 'cards' || pg === 'ip' || pg === 'shares') && (!ME || ME.role !== 'super_admin')) { location.hash = '#/dash'; return; }
-  $$('#side a').forEach(a => a.classList.toggle('on', a.dataset.k === (pg === 'net' ? 'nets' : pg))); document.body.classList.remove('nav');
+  $$('#side a').forEach(a => { const active = a.dataset.k === (pg === 'net' ? 'nets' : pg); a.classList.toggle('on',active); if(active) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current'); }); document.body.classList.remove('nav');
   const my = ++tok; V = $('#view'); V.innerHTML = '<div class="tiles"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>';
   try { await R[pg](() => my === tok); } catch (e) { if (my === tok) V.innerHTML = `<div class="note bad">تعذر التحميل: ${esc(e.message)} <button class="btn sm" id="rt">إعادة المحاولة</button></div>`; const b = $('#rt'); b && (b.onclick = route); }
   window.scrollTo(0, 0);

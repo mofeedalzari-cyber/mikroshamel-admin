@@ -169,3 +169,137 @@ html[data-layout-mode="desktop"] body:has(.shares-panel),html[data-layout-mode="
  html[data-layout-mode="desktop"] #app:has(.shares-panel) .tclock,html[data-layout-mode="desktop"] #app:has(.shares-panel) .sys,html[data-layout-mode="desktop"] #app:has(.shares-panel) .brand small,html[data-layout-mode="desktop"] #app:has(.shares-panel) .me div:not(.av){display:none!important}
  html[data-layout-mode="desktop"] main#view:has(.shares-panel){padding:12px!important}
 }
+
+/* Unified responsive system: all RADIUS admin sections, no forced desktop zoom. */
+html,body,#app,#wrap{max-width:100%;min-width:0}
+body{width:100%;overflow-x:hidden}
+#top{min-width:0;max-width:100%;gap:clamp(6px,1vw,14px)}
+#top .ib,#top .av{flex:none}
+#top .brand{flex:0 1 auto;min-width:0}
+#top .brand .lg{flex:none}
+#top .brand>div:last-child{min-width:0}
+#top .brand b{direction:rtl;overflow-wrap:anywhere;line-height:1.35}
+#top .me{min-width:0}
+#top .me>div:last-child{min-width:0;max-width:180px;overflow:hidden;text-overflow:ellipsis}
+#side .nav-group{margin-bottom:12px}
+#side .nav-group-title{font-size:11.5px;font-weight:800;color:var(--dim);padding:9px 12px 4px;border-top:1px solid var(--bd);overflow-wrap:anywhere}
+#side .nav-group:first-of-type .nav-group-title{border-top:0}
+#side a span{min-width:0;overflow-wrap:anywhere;line-height:1.55}
+#side a:focus-visible,button:focus-visible,a.btn:focus-visible,.tw:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+main#view{container-type:inline-size;min-width:0;max-width:100%;padding-bottom:96px!important;overflow-x:clip}
+main#view>:not(.hide){max-width:100%;min-width:0}
+.grid,.tiles,.f2,.f3,.panel,.hero,.tile,.srv,.kv,.bar,.acts,.pager,.mact,.ops-workspace{min-width:0;max-width:100%}
+.grid>*,.f2>*,.f3>*,.tile>*,.hero>*{min-width:0}
+.panel,.hero{border-radius:16px}
+.panel{padding:clamp(12px,1.5vw,20px);margin-bottom:16px}
+.grid>.panel{margin-bottom:0}
+.panel>h3{line-height:1.55;min-width:0;flex-wrap:wrap}
+.panel>h3 svg,.hero .hi,.tile .ti{flex:none}
+.panel>h3 .r{flex-wrap:wrap;max-width:100%;min-width:0}
+.hero{gap:14px;align-items:center;flex-wrap:wrap}
+.hero h1{font-size:clamp(18px,2.1vw,25px);line-height:1.45;overflow-wrap:anywhere}
+.hero p{font-size:13px;line-height:1.8;overflow-wrap:anywhere}
+.hero .act{max-width:100%;min-width:0;flex-wrap:wrap}
+.tiles{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px}
+.tile{min-width:0;max-width:100%;min-height:86px}
+.tile b,.tile span,.tile small{overflow-wrap:anywhere;white-space:normal}
+.tile b{font-size:clamp(18px,2vw,26px);line-height:1.3}
+.kv{grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:8px 12px}
+.kv b,.kv span{min-width:0;overflow-wrap:anywhere}
+.note,.empty,.pre{overflow-wrap:anywhere;max-width:100%;line-height:1.8}
+.srv{flex-wrap:wrap}
+.srv>div:not(.box){flex:1 1 180px;min-width:0}
+.list>div,.pager,.leg{flex-wrap:wrap;min-width:0}
+.list>div>*{min-width:0;overflow-wrap:anywhere}
+.acts,.bar,.mact,.pager,.hero .act,.cleanup-actions,.ops-toolbar{flex-wrap:wrap;gap:8px}
+.btn,.tabs button{white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:100%;line-height:1.5;justify-content:center}
+.btn svg{flex:none}
+.btn:disabled{transform:none}
+input:not([type=checkbox]):not([type=radio]):not(.tg),select,textarea{min-height:42px;max-width:100%;min-width:0}
+input[type=checkbox],input[type=radio]{width:auto;min-width:0;flex:none;accent-color:var(--em2)}
+textarea{resize:vertical}
+.bar input:not([type=checkbox]):not([type=radio]),.bar select{flex:1 1 155px;min-width:0!important;max-width:100%}
+.bar label{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.tw{width:100%;max-width:100%;overflow:auto;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:var(--bd2) transparent}
+.tw table{min-width:0;width:100%}
+.tw.tw-wide table{min-width:calc(var(--table-cols,5) * 110px)}
+.tw.tw-compact table{min-width:100%;table-layout:auto}
+.tw th,.tw td{line-height:1.65;padding:10px 12px}
+.tw td{overflow-wrap:anywhere;white-space:normal}
+.tw th{white-space:normal;min-width:0}
+.tw td .btn{margin-block:3px}
+.tw td .acts{flex-wrap:wrap}
+.pill{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.tabs{max-width:100%;gap:6px}
+.tabs button{min-height:40px}
+#mbox{max-width:100%;overflow:auto;overscroll-behavior:contain}
+#mbox .mact .btn{flex:0 1 auto}
+#mbox h3,#toast,#login .box{overflow-wrap:anywhere}
+#pwaInstall{max-width:calc(100vw - 24px)}
+@container (max-width:850px){
+ main#view .g3{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ main#view .g32{grid-template-columns:minmax(0,1fr)!important}
+ main#view .tiles{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@container (max-width:620px){
+ main#view .g2,main#view .g3,main#view .f2,main#view .f3{grid-template-columns:minmax(0,1fr)!important}
+ main#view .hero{padding:14px!important;gap:10px;flex-wrap:wrap!important}
+ main#view .hero .hi{width:44px;height:44px}
+ main#view .hero .hi svg{width:26px;height:26px}
+ main#view .hero .act{width:100%!important;margin-inline-start:0!important}
+ main#view .hero .act .btn,main#view .bar>.btn,main#view .acts>.btn{flex:1 1 135px;min-height:44px}
+ main#view .bar{align-items:stretch}
+ main#view .bar input:not([type=checkbox]):not([type=radio]),main#view .bar select{width:100%!important;flex:1 1 140px!important}
+ main#view .tabs{display:flex;width:100%!important;overflow-x:auto!important;flex-wrap:wrap!important}
+ main#view .tabs button{flex:1 1 105px!important}
+ main#view .tw th,main#view .tw td{padding:8px 9px;font-size:12.5px}
+ main#view .panel{padding:12px}
+ main#view .tile{min-height:80px;padding:10px;gap:8px}
+ main#view .tile .ti{width:36px;height:36px}
+ main#view .tile .ti svg{width:21px;height:21px}
+ main#view .tile b{font-size:clamp(16px,4vw,21px)}
+}
+@container (max-width:350px){
+ main#view .tiles{grid-template-columns:minmax(0,1fr)!important}
+ main#view .bar>.btn,main#view .acts>.btn,main#view .hero .act .btn{flex-basis:100%}
+}
+@media (max-width:1270px){
+ html[data-layout-mode="desktop"] #top .tclock,html[data-layout-mode="desktop"] #top .sys,html[data-layout-mode="desktop"] #top .me>div:not(.av){display:none!important}
+ #top .tclock,#top .sys,#top .me>div:not(.av){display:none}
+ #top .brand{min-width:0!important}
+}
+@media (max-width:900px){
+ #top{height:58px!important;gap:6px!important;padding-inline:8px!important}
+ #top .brand small,#top .me>div:not(.av),#top .sys,#top .tclock{display:none!important}
+ #top .brand b{font-size:13px}
+ #top .brand .lg{width:32px;height:32px;border-radius:10px}
+ #top .brand{gap:6px}
+ #top .ib{width:36px;height:36px;border-radius:10px}
+ #top .av{width:32px;height:32px}
+ #side{top:58px!important;height:calc(100dvh - 58px)!important}
+ #wrap{min-height:calc(100dvh - 58px)!important}
+ main#view{width:100%;padding-inline:12px!important}
+ #mbox{width:min(560px,100%);max-height:calc(100dvh - 24px)!important;padding:14px}
+ #mbox.wide{width:100%}
+ #mbox .f2,#mbox .f3{grid-template-columns:minmax(0,1fr)!important}
+ #mbox .mact .btn{flex:1 1 120px;min-height:44px}
+ #login .box{padding:20px}
+}
+@media (max-width:420px){
+ #top{gap:4px!important;padding-inline:6px!important}
+ #top .ib{width:34px;height:36px}
+ #top .me{display:none!important}
+ #top .brand b{font-size:12px}
+ #top .brand{gap:4px}
+ #top .brand .lg{width:28px;height:28px}
+ #top .brand .lg svg{width:18px;height:18px}
+}
+@media (max-width:350px){#top .brand .lg{display:none}}
+/* Sharing already has its dedicated mobile cards; preserve that layout. */
+#shareList .tw{overflow:visible}
+#shareList table{min-width:0!important}
+@media print{
+ #top,#side,#pwaInstall,#toast{display:none!important}
+ main#view{width:100%!important;padding:0!important;overflow:visible!important}
+ .tw{overflow:visible!important}
+}
