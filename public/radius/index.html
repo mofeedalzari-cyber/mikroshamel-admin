@@ -891,7 +891,7 @@ html[data-theme="dark"] a.btn.disabled {
 }
 
 </style>
-<link rel="stylesheet" href="/radius/theme-pro.css?v=layout4">
+<link rel="stylesheet" href="/radius/theme-pro.css?v=tunnels5">
 <script src="/radius/ar-display.js" defer></script>
 <script>
 (function(){try{var t=localStorage.getItem('ms_theme')||'dark';document.documentElement.setAttribute('data-theme',t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=t==='light'?'#f4f7fb':'#071226';}catch(e){document.documentElement.setAttribute('data-theme','dark');}})();
@@ -959,7 +959,7 @@ html[data-theme="dark"] a.btn.disabled {
 <script>
 (function () {
 'use strict';
-const C = window.MS_CONFIG, SB = C.url, KEY = C.anonKey, SK = 'ms_session', VER = 'v4.59.2-central-radius';
+const C = window.MS_CONFIG, SB = C.url, KEY = C.anonKey, SK = 'ms_session', VER = 'v4.59.3-central-radius';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 function setTheme(theme){
   const t=theme==='light'?'light':'dark';
@@ -2026,12 +2026,59 @@ R.app = async alive => {
     $('#apA').onclick = () => form(null); ON('[data-e]', 'click', b => form(pl[b.dataset.e]));
     ON('[data-d]', 'click', async b => { const p = pl[b.dataset.d]; if (await confirmBox('حذف الباقة', esc(p.name_ar), 'حذف', true)) run(() => rpc('admin_delete_plan', { p_code: p.code }), 'حُذفت'); });
   } else {
-    const L = await rpc('admin_cloud_tunnels2'); if (!alive()) return; let q = '';
+    const L = await rpc('admin_cloud_tunnels2'); if (!alive()) return;
+    let q = '', filter = 'all', order = 'recent', page = 1;
+    const perPage = 50;
+    const seen = x => { const n = x.last_seen_at ? Date.parse(x.last_seen_at) : NaN; return Number.isFinite(n) ? n : null; };
+    const recent = (x,now) => seen(x) !== null && now - seen(x) >= 0 && now - seen(x) < 864e5;
+    const compareText = (a,b) => String(a ?? '').localeCompare(String(b ?? ''),'ar',{numeric:true,sensitivity:'base'});
+    const compareNumber = (a,b,desc=false) => {
+      const parse = v => v === null || v === undefined || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null;
+      const x=parse(a), y=parse(b);
+      if(x===null) return y===null?0:1;
+      if(y===null) return -1;
+      return desc?y-x:x-y;
+    };
+    const filterAndSort = (rows,query,mode,sort,now=Date.now()) => {
+      const matches = rows.filter(x => {
+        const hay = [x.email,x.router_name,x.tunnel_ip,x.public_host,x.api_port,x.winbox_port,x.web_port,x.nas_ip].map(v=>String(v??'')).join(' ').toLowerCase();
+        if(query && !hay.includes(query)) return false;
+        if(mode==='recent') return recent(x,now);
+        if(mode==='stale') return seen(x)!==null && !recent(x,now);
+        if(mode==='never') return seen(x)===null;
+        if(mode==='blocked') return !!x.blocked;
+        if(mode==='allowed') return !x.blocked;
+        if(mode==='registered') return !!x.nas_ip;
+        if(mode==='unregistered') return !x.nas_ip;
+        if(mode==='mismatch') return !!x.nas_mismatch;
+        if(mode==='radius-online') return !!x.nas_ip && Number(x.rad_online)>0;
+        return true;
+      });
+      const cmp=(a,b)=>{
+        switch(sort){
+          case 'oldest':return compareNumber(seen(a),seen(b));
+          case 'email':return compareText(a.email,b.email);
+          case 'router':return compareText(a.router_name,b.router_name);
+          case 'ip':return compareText(a.tunnel_ip,b.tunnel_ip);
+          case 'port':return compareNumber(a.api_port,b.api_port);
+          case 'online':return compareNumber(a.rad_online,b.rad_online,true);
+          default:return compareNumber(seen(a),seen(b),true);
+        }
+      };
+      return matches.sort((a,b)=>cmp(a,b)||compareText(a.router_id,b.router_id));
+    };
     B.innerHTML = `<div class="tiles">${tile('t-blue', 'router', fmt(L.length), 'الأنفاق')}${tile('t-green', 'wifi', fmt(L.filter(x => x.last_seen_at && Date.now() - new Date(x.last_seen_at) < 864e5).length), 'نشطة خلال يوم')}${tile('t-red', 'ban', fmt(L.filter(x => x.blocked).length), 'محظورة')}<div id="mmT" style="cursor:pointer">${tile('t-gold', 'router', fmt(L.filter(x => x.nas_mismatch).length), 'راديوس عبر مسار مختلف', 'اضغط للشرح')}</div></div>
-     <div class="panel"><div class="bar app-subscriptions-search"><input id="tq" placeholder="بحث بالبريد أو الراوتر أو IP…" style="flex:1"></div><div id="tt"></div></div>`;
-    const draw = () => { const R2 = L.filter(x => !q || (x.email + ' ' + x.router_name + ' ' + x.tunnel_ip).toLowerCase().includes(q));
+     <div class="panel"><div class="tunnel-controls"><div class="tunnel-query"><label for="tq">بحث عن نفق</label><input id="tq" type="search" placeholder="البريد أو الراوتر أو IP أو المنفذ…"></div><div><label for="tf">تصفية الأنفاق</label><select id="tf"><option value="all">جميع الأنفاق</option><option value="recent">نشطة خلال 24 ساعة</option><option value="stale">آخر ظهور قبل 24 ساعة أو أكثر</option><option value="never">بدون آخر ظهور مسجّل</option><option value="allowed">مسموح بها</option><option value="blocked">محظورة</option><option value="registered">مسجّلة في الراديوس</option><option value="unregistered">غير مسجّلة في الراديوس</option><option value="mismatch">راديوس عبر مسار مختلف</option><option value="radius-online">لديها جلسات راديوس متصلة</option></select></div><div><label for="tsort">ترتيب حسب</label><select id="tsort"><option value="recent">آخر ظهور — الأحدث أولاً</option><option value="oldest">آخر ظهور — الأقدم أولاً</option><option value="email">البريد الإلكتروني</option><option value="router">اسم الراوتر</option><option value="ip">عنوان النفق — تصاعدي</option><option value="port">منفذ API — تصاعدي</option><option value="online">عدد متصلي الراديوس — الأعلى أولاً</option></select></div><div class="tunnel-reset"><button type="button" class="btn" id="treset">إعادة ضبط</button></div></div><div id="tcount" class="tunnel-count" role="status" aria-live="polite"></div><div id="tt"></div><div class="pager tunnel-pager"><button type="button" class="btn sm" id="tprev">السابق</button><span id="tpage"></span><button type="button" class="btn sm" id="tnext">التالي</button></div></div>`;
+    const draw = () => {
+      const filtered = filterAndSort(L,q,filter,order);
+      const pages = Math.max(1,Math.ceil(filtered.length/perPage));
+      page = Math.min(pages,Math.max(1,page));
+      const offset=(page-1)*perPage, R2=filtered.slice(offset,offset+perPage);
+      $('#tcount').textContent = 'عرض ' + fmt(filtered.length) + ' من ' + fmt(L.length) + ' نفق' + (filtered.length ? ' • النتائج ' + fmt(offset+1) + '–' + fmt(offset+R2.length) : '');
+      $('#tpage').textContent = 'صفحة ' + fmt(page) + ' من ' + fmt(pages);
+      $('#tprev').disabled = page<=1; $('#tnext').disabled = page>=pages;
       $('#tt').innerHTML = table([['المشترك', x => `<span class="ltr">${esc(x.email)}</span><div>${ast(x.sub_status)}</div>`], ['الراوتر', x => esc(x.router_name || '—')], ['النفق', x => `<span class="ltr">${esc(x.tunnel_ip)}</span>`], ['المنافذ API/Winbox/Web', x => `<span class="ltr" style="font-size:12px">${esc(x.public_host)} ${x.api_port}/${x.winbox_port}/${x.web_port}</span>`], ['الراديوس', x => x.nas_ip ? `<span class="ltr">${esc(x.nas_ip)}</span> • ${fmt(x.rad_online)} متصل${x.nas_mismatch ? `<div>${x.rad_online > 0 ? pill('p-b', 'مسار مباشر — يعمل') : `<button class="btn sm b-gold" data-mm="${esc(x.router_id)}">تحقق</button>`}</div>` : ''}` : pill('p-x', 'غير مسجّل')], ['آخر ظهور', x => ago(x.last_seen_at)], ['الحالة', x => x.blocked ? pill('p-r', 'محظور') : pill('p-g', 'مسموح')],
-        ['', (x, i) => `<div class="acts"><button class="btn sm" data-rn="${i}">تعديل</button><button class="btn sm ${x.blocked ? 'b-em' : 'b-gold'}" data-bl="${i}">${x.blocked ? 'رفع الحظر' : 'حظر'}</button><button class="btn sm b-red" data-rx="${i}">حذف</button></div>`]], R2.slice(0, 300), 'لا أنفاق');
+        ['', (x, i) => `<div class="acts"><button class="btn sm" data-rn="${i}">تعديل</button><button class="btn sm ${x.blocked ? 'b-em' : 'b-gold'}" data-bl="${i}">${x.blocked ? 'رفع الحظر' : 'حظر'}</button><button class="btn sm b-red" data-rx="${i}">حذف</button></div>`]], R2, 'لا توجد أنفاق مطابقة');
       ON('[data-rn]', 'click', b => { const x = R2[b.dataset.rn]; modal(`<h3>تعديل الراوتر</h3><div class="kv"><span>المشترك</span><b>${esc(x.email)}</b><span>النفق</span><b>${esc(x.tunnel_ip)}</b><span>عنوان الراوتر</span><b>${esc(x.router_host || '—')}:${esc(x.router_port || '')}</b></div><label>اسم الراوتر</label><input id="rr" value="${esc(x.router_name || '')}"><div class="mact"><button class="btn b-em" id="rs">حفظ</button><button class="btn" id="rb">إلغاء</button></div>`); $('#rb').onclick = close; $('#rs').onclick = () => run(() => rpc('admin_router_rename', { p_id: x.router_id, p_name: $('#rr').value.trim() }), 'حُفظ', () => { close(); route(); }); });
       ON('[data-rx]', 'click', async b => { const x = R2[b.dataset.rx]; if (await confirmBox('حذف الراوتر ونفقه', `«${esc(x.router_name || '')}» — ${esc(x.email)}<br>يُحذف الراوتر ونفقه السحابي (${esc(x.tunnel_ip)}) وتسجيله في الراديوس. كروت هذا الراوتر تتوقف عن الدخول، والمتصلون لا يُفصلون.`, 'حذف', true, x.router_name || 'حذف')) run(() => rpc('admin_router_remove', { p_id: x.router_id }), 'حُذف'); });
       ON('[data-mm]', 'click', b => mmInfo(L.find(z => z.router_id === b.dataset.mm)));
@@ -2042,7 +2089,13 @@ R.app = async alive => {
        ${table([['المشترك', z => `<span class="ltr">${esc(z.email)}</span>`], ['الراوتر', z => esc(z.router_name || '')], ['عنوان النفق', z => `<span class="ltr">${esc(z.tunnel_ip)}</span>`], ['عنوان NAS', z => `<span class="ltr">${esc(z.nas_ip)}</span>`], ['متصلون عبر الراديوس', z => fmt(z.rad_online)], ['الحكم', z => z.rad_online > 0 ? pill('p-g', 'سليم — مسار مباشر يعمل') : pill('p-y', 'لا جلسات الآن — راجع الراوتر')]], M)}
        <div class="mact"><a class="btn b-blue" href="#/nas">فتح الراوترات (NAS)</a><button class="btn" id="mmx">إغلاق</button></div>`, true); $('#mmx').onclick = close; $$('#mbox a').forEach(a => a.onclick = close); };
     $('#mmT').onclick = () => mmInfo(null);
-    $('#tq').oninput = e => { q = e.target.value.trim().toLowerCase(); draw(); }; draw();
+    $('#tq').oninput = e => { q = e.target.value.trim().toLowerCase(); page=1; draw(); };
+    $('#tf').onchange = e => { filter=e.target.value; page=1; draw(); };
+    $('#tsort').onchange = e => { order=e.target.value; page=1; draw(); };
+    $('#treset').onclick = () => { q=''; filter='all'; order='recent'; page=1; $('#tq').value=''; $('#tf').value=filter; $('#tsort').value=order; draw(); };
+    $('#tprev').onclick = () => { page--; draw(); };
+    $('#tnext').onclick = () => { page++; draw(); };
+    draw();
   }
 };
 

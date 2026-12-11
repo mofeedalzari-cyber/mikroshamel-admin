@@ -386,3 +386,14 @@ input.tg[type="checkbox"]{width:42px!important;min-width:42px!important;height:2
  .table-mode{display:none!important}
  .data-table-shell{container-type:normal}
 }
+
+/* Cloud tunnel filter and sort controls */
+.tunnel-controls{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr) auto;align-items:end;gap:12px;margin-bottom:14px}
+.tunnel-controls>div{min-width:0}
+.tunnel-controls label{margin:0 0 6px;font-weight:700}
+.tunnel-controls input,.tunnel-controls select,.tunnel-controls .btn{width:100%;min-height:44px;max-width:100%;min-width:0}
+.tunnel-count{font-size:13px;color:var(--dim);margin:0 0 12px;line-height:1.7}
+.tunnel-pager{justify-content:center;gap:12px;flex-wrap:wrap;margin-top:16px}
+.tunnel-pager .btn{min-width:90px;min-height:42px}
+@container (max-width:900px){.tunnel-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.tunnel-query,.tunnel-reset{grid-column:1/-1}}
+@container (max-width:420px){.tunnel-controls{grid-template-columns:minmax(0,1fr)}.tunnel-query,.tunnel-reset{grid-column:auto}}
