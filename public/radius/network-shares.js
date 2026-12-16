@@ -11,18 +11,20 @@ window.registerRadiusNetworkShares = function(ctx) {
     if (!alive()) return;
     const eligible = (Array.isArray(nas) ? nas : []).filter(n => !n.paused && !n.dup && !n.tunnel?.mismatch);
     const options = '<option value="">اختر الراوتر</option>' + eligible.map(n => `<option value="${esc(n.id)}">${esc(n.name)} — ${esc(n.nas_ip)} (${esc(n.network)})</option>`).join('');
-    V.innerHTML = heading + '<div class="note">' + (runtime.error ? 'تعذر التحقق من حالة الإصدار؛ التفعيل مغلق احترازيًا.' : ready ? 'يمكن للمدير المركزي إدارة تفعيل الروابط بعد فحص التعارضات.' : 'التفعيل مقفل حتى اكتمال اختبارات الخدمة الفعلية. حفظ الرابط لا يفعّل تسجيل الدخول.') + '</div>' +
+    V.innerHTML = heading + '<div class="note">' + (runtime.error ? 'تعذر التحقق من حالة الإصدار؛ التفعيل مغلق احترازيًا.' : ready ? 'يمكن للمدير المركزي إدارة تفعيل الروابط بعد فحص التعارضات.' : 'المشاركة العامة غير جاهزة من الخادم. فحص التعارضات وحفظ الطلب متاحان، لكن لا يمكن تشغيل جميع الكروت بعد. الاختبار المحدود ليس تفعيلًا عامًا.') + '</div>' +
       `<div class="panel"><h3>إعداد رابط مشاركة</h3><label for="shareA">الشبكة الأولى / NAS</label><select id="shareA">${options}</select><label for="shareB">الشبكة الثانية / NAS</label><select id="shareB">${options}</select><p>المشاركة المقترحة في الاتجاهين، مع بقاء كل كرت وبيانات مبيعاته لدى مالكه.</p><div class="acts">${btn('shareCheck','فحص التعارضات','b-blue')}${btn('shareSave','حفظ طلب مراجعة','b-em')}${btn('shareActivate','تفعيل المشاركة مباشرة','b-em')}</div><div id="shareResult" role="status" aria-live="polite"></div></div>` +
       '<div class="panel"><h3>طلبات المشاركة</h3><div id="shareList"></div></div>';
     const a = $('#shareA'), b = $('#shareB'), status = $('#shareResult'), save = $('#shareSave'), check = $('#shareCheck'), activate = $('#shareActivate');
-    const first = eligible.find(n => n.name === 'MikroTik6' && n.nas_ip === '10.99.2.100');
-    const second = eligible.find(n => n.nas_ip === '10.99.2.178');
-    if (first) a.value = first.id; if (second) b.value = second.id;
+    // Require an explicit pair selection; never preselect a production router.
     let busy = false, verified = null;
     const selection = () => ({p_nas_a:a.value,p_nas_b:b.value});
     const key = () => a.value + ':' + b.value;
-    const valid = () => a.value && b.value && a.value !== b.value && eligible.find(n => n.id === a.value)?.owner !== eligible.find(n => n.id === b.value)?.owner;
-    const sync = () => { check.disabled = busy || !valid() || !!result.error; save.disabled = busy || !valid() || verified !== key() || !!result.error; activate.disabled = busy || !valid() || !ready || !!result.error || !!runtime.error; a.disabled = b.disabled = busy; };
+    const valid = () => {
+      const na = eligible.find(n => String(n.id) === a.value);
+      const nb = eligible.find(n => String(n.id) === b.value);
+      return !!(na?.owner && nb?.owner && na.id !== nb.id && na.owner !== nb.owner);
+    };
+    const sync = () => { check.disabled = busy || !valid() || !!result.error; save.disabled = busy || !valid() || verified !== key() || !!result.error; activate.disabled = busy || !valid() || !ready || !!result.error || !!runtime.error; activate.title = !ready ? 'التفعيل العام متوقف من الخادم حتى اكتمال الجاهزية' : ''; a.disabled = b.disabled = busy; };
     const invalidate = () => { verified = null; status.textContent = ''; sync(); };
     a.onchange = b.onchange = invalidate;
     const list = $('#shareList');
@@ -84,8 +86,8 @@ window.registerRadiusNetworkShares = function(ctx) {
       busy = true; verified = null; sync(); status.textContent = 'جارٍ فحص الشبكتين…';
       try {
         const x = await rpc('radius_share_preflight',selection()); if (!alive()) return;
-        const c = Number(x.duplicate_usernames); if (!Number.isSafeInteger(c) || c < 0) throw new Error('استجابة فحص غير صالحة');
-        status.textContent = `كروت الشبكة الأولى: ${x.cards_a} | الثانية: ${x.cards_b} | أرقام متعارضة: ${c}. ` + (c ? 'يجب حل تعارض الأرقام قبل المتابعة.' : 'يمكن حفظ طلب المراجعة، لكن المصادقة لا تزال معزولة.');
+        const c = Number(x.duplicate_usernames); if (x.duplicate_usernames == null || !Number.isSafeInteger(c) || c < 0) throw new Error('استجابة فحص غير صالحة');
+        status.textContent = `كروت الشبكة الأولى: ${x.cards_a} | الثانية: ${x.cards_b} | أرقام متعارضة: ${c}. ` + (c ? 'يجب حل تعارض الأرقام قبل المتابعة.' : (ready ? 'لا توجد تعارضات؛ يمكنك طلب التفعيل المباشر.' : 'لا توجد تعارضات، لكن التفعيل العام ما زال مقفلاً من الخادم. يمكنك حفظ طلب المراجعة.'));
         if (!c) verified = key();
       } catch(e) { if(alive()) status.textContent = e.message; } finally { busy = false; sync(); }
     };
@@ -96,9 +98,18 @@ window.registerRadiusNetworkShares = function(ctx) {
       if (!alive() || busy || selected.p_nas_a !== a.value || selected.p_nas_b !== b.value || !valid()) return;
       busy = true; sync(); status.textContent = 'جارٍ التحقق والتفعيل…';
       try {
+        const preflight = await rpc('radius_share_preflight', selected);
+        const conflicts = Number(preflight?.duplicate_usernames);
+        if (preflight?.duplicate_usernames == null || !Number.isSafeInteger(conflicts) || conflicts !== 0) throw new Error('لا يمكن التفعيل: فشل الفحص أو توجد أرقام متعارضة.');
+        if (!alive() || selected.p_nas_a !== a.value || selected.p_nas_b !== b.value) return;
+        const current = await rpc('radius_share_runtime_status_v1');
+        if (current?.production_ready !== true) throw new Error('المشاركة العامة غير جاهزة من الخادم (ROAMING_RELEASE_NOT_READY).');
+        if (!alive()) return;
         const x = await rpc('radius_share_activate_pair_v1', selected);
         if (x?.ok !== true || x.enabled !== true || !x.id) throw new Error('تعذر تأكيد التفعيل من الخادم');
-        toast('تم تفعيل رابط المشاركة');
+        const confirmed = await rpc('radius_share_runtime_status_v1');
+        if (!Array.isArray(confirmed?.links) || !confirmed.links.some(link => link.id === x.id && link.enabled === true)) throw new Error('أرسل طلب التفعيل، لكن تعذر تأكيد الحالة الحالية. حدّث الصفحة قبل إعادة المحاولة.');
+        toast('تم تأكيد تفعيل الرابط إداريًا؛ تحقق من تسجيل الدخول والاستهلاك.');
         if (alive()) await R.shares(alive);
       } catch(e) { if (alive()) status.textContent = e.message; }
       finally { busy = false; sync(); }
