@@ -114,7 +114,7 @@ begin
     when c.status = 'expired' or t_valid <= 0 then 'user has expired'
     when t_up <= 0 then 'uptime limit reached'
     when lim_b is not null and used_b >= lim_b then 'traffic limit reached'
-    when c.bind and c.bind_mac is not null and coalesce(p_mac,'') <> '' and upper(p_mac) <> c.bind_mac then 'user is bound to another device'
+    when c.bind and c.bind_mac is not null and upper(btrim(coalesce(p_mac,''))) <> upper(btrim(c.bind_mac)) then 'user is bound to another device'
     when open_n >= pl.shared_users then 'simultaneous session limit reached'
   end;
 
@@ -345,4 +345,56 @@ REVOKE ALL ON FUNCTION private.roaming_owner_reply_v1(bigint,uuid,text,text,text
 
 REVOKE ALL ON FUNCTION private.roaming_owner_finalize_v1(text,text,text) FROM PUBLIC, anon, authenticated;
 
+
+CREATE OR REPLACE FUNCTION private.roaming_owner_preflight_v1(p_owner_a uuid,p_owner_b uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path='' AS $
+DECLARE a_count bigint; b_count bigint; a_cards bigint; b_cards bigint; conflicts bigint; occupied boolean;
+BEGIN
+  IF p_owner_a IS NULL OR p_owner_b IS NULL OR p_owner_a=p_owner_b THEN
+    RAISE EXCEPTION 'اختر شبكتين مختلفتين';
+  END IF;
+  SELECT count(*) INTO a_count FROM public.radius_nas n WHERE n.owner=p_owner_a AND n.paused IS FALSE;
+  SELECT count(*) INTO b_count FROM public.radius_nas n WHERE n.owner=p_owner_b AND n.paused IS FALSE;
+  IF a_count=0 OR b_count=0 THEN RAISE EXCEPTION 'لا يوجد راوتر نشط في إحدى الشبكتين'; END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.radius_nas n
+    WHERE n.owner IN(p_owner_a,p_owner_b) AND n.paused IS FALSE
+      AND (n.nas_ip IS NULL OR public._radius_owner(n.nas_ip) IS DISTINCT FROM n.owner
+        OR (SELECT count(*) FROM public.radius_nas z WHERE z.nas_ip=n.nas_ip)<>1)
+  ) THEN RAISE EXCEPTION 'تعارض أو عدم تطابق هوية الراوتر'; END IF;
+  SELECT count(*) INTO a_cards FROM public.radius_cards c WHERE c.owner=p_owner_a;
+  SELECT count(*) INTO b_cards FROM public.radius_cards c WHERE c.owner=p_owner_b;
+  SELECT count(*) INTO conflicts FROM (
+    SELECT c.username FROM public.radius_cards c WHERE c.owner IN(p_owner_a,p_owner_b)
+    GROUP BY c.username HAVING count(*)>1
+  ) x;
+  -- Initial scope: one active peer per owner; avoid ambiguous remote ownership.
+  SELECT EXISTS (
+    SELECT 1 FROM private.radius_roaming_owner_links_v1 l WHERE l.enabled
+      AND (l.owner_a IN(p_owner_a,p_owner_b) OR l.owner_b IN(p_owner_a,p_owner_b))
+      AND NOT (l.owner_a=least(p_owner_a,p_owner_b) AND l.owner_b=greatest(p_owner_a,p_owner_b))
+  ) INTO occupied;
+  -- Reject unsupported current configurations instead of advertising a
+  -- working link when some of its current cards would be rejected.
+  IF NOT private.roaming_owner_sub_eligible_v1(p_owner_a,p_owner_b) THEN
+    RAISE EXCEPTION 'اشتراك إحدى الشبكتين لا يدعم المشاركة الحالية';
+  END IF;
+  IF coalesce((SELECT val::text::boolean FROM public.cc_settings WHERE key='ip_pools_enabled'),false)
+    OR EXISTS(SELECT 1 FROM public.radius_cards c
+       WHERE c.owner IN(p_owner_a,p_owner_b) AND c.status IN('new','used')
+       AND NOT private.roaming_owner_plan_eligible_v1(c.id,c.owner)) THEN
+    RAISE EXCEPTION 'توجد باقات لا يدعمها إصدار المشاركة الحالي';
+  END IF;
+  IF EXISTS(SELECT 1 FROM private.radius_network_share_drafts d
+    JOIN private.radius_roaming_control_v1 k ON k.draft_id=d.id AND k.enabled
+    WHERE d.owner_a IN(p_owner_a,p_owner_b) OR d.owner_b IN(p_owner_a,p_owner_b))
+    OR EXISTS(SELECT 1 FROM private.radius_network_share_drafts d
+    JOIN private.radius_roaming_pilot_control_v1 k ON k.draft_id=d.id AND k.enabled
+    WHERE d.owner_a IN(p_owner_a,p_owner_b) OR d.owner_b IN(p_owner_a,p_owner_b)) THEN
+    RAISE EXCEPTION 'توجد مشاركة قديمة أو تجربة مفعلة لإحدى الشبكتين';
+  END IF;
+  RETURN jsonb_build_object('ok',true,'routers_a',a_count,'routers_b',b_count,'cards_a',a_cards,
+    'cards_b',b_cards,'duplicate_usernames',conflicts,'occupied',occupied,
+    'production_ready',private.roaming_owner_ready_v1());
+END $;
 COMMIT;
