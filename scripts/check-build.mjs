@@ -23,6 +23,9 @@ for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
 const shares = read('public/radius/network-shares.js');
 assert(shares.includes('radius_share_activate_pair_v1'));
 assert(shares.includes('production_ready'));
+assert(shares.includes('radius_share_owner_set_v1'));
+assert(shares.includes('radius_share_owner_status_v1'));
+assert(shares.includes('return legacy(alive)'));
 const key = html.match(/"anonKey"\s*:\s*"([^"]+)"/)?.[1];
 assert(key, 'Missing client key');
 if (key.startsWith('eyJ')) assert.equal(JSON.parse(Buffer.from(key.split('.')[1], 'base64url')).role, 'anon');
