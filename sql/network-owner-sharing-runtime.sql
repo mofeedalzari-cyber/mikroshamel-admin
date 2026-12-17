@@ -347,7 +347,7 @@ REVOKE ALL ON FUNCTION private.roaming_owner_finalize_v1(text,text,text) FROM PU
 
 
 CREATE OR REPLACE FUNCTION private.roaming_owner_preflight_v1(p_owner_a uuid,p_owner_b uuid)
-RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path='' AS $
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path='' AS $$
 DECLARE a_count bigint; b_count bigint; a_cards bigint; b_cards bigint; conflicts bigint; occupied boolean;
 BEGIN
   IF p_owner_a IS NULL OR p_owner_b IS NULL OR p_owner_a=p_owner_b THEN
@@ -396,5 +396,5 @@ BEGIN
   RETURN jsonb_build_object('ok',true,'routers_a',a_count,'routers_b',b_count,'cards_a',a_cards,
     'cards_b',b_cards,'duplicate_usernames',conflicts,'occupied',occupied,
     'production_ready',private.roaming_owner_ready_v1());
-END $;
+END $$;
 COMMIT;
