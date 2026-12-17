@@ -247,7 +247,7 @@ window.registerRadiusNetworkShares = function(ctx) {
     a.onchange=b.onchange=()=>{status.textContent='';sync();};
     const list=$('#shareList');
     if (runtime?.error||!Array.isArray(runtime?.links)) {
-      list.textContent='تعذر تحميل المشاركات على مستوى الشبكات.';
+      list.textContent='تعذر تحميل المشاركات على مستوى الشبكات. '+(runtime?.error||'استجابة غير متوقعة من الخادم.');
     } else if (!links.length) {
       list.textContent='لا توجد مشاركات مسجلة.';
     } else {
@@ -307,10 +307,10 @@ window.registerRadiusNetworkShares=function(ctx){
   const owner=ctx.R.shares;
   ctx.R.shares=async alive=>{
     if(!ctx.isSuper()) return legacy(alive);
-    const state=await ctx.rpc('radius_share_owner_status_v1').catch(()=>null);
     if(!alive())return;
-    if(state?.production_ready===true && Array.isArray(state.links)) return owner(alive);
-    return legacy(alive);
+    // Always display the owner-level page for the central administrator.
+    // Its activation button independently fails closed if the RPC is unavailable.
+    return owner(alive);
   };
 };
 })();
