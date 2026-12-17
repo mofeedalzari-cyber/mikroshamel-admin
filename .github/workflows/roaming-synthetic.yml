@@ -1,0 +1,42 @@
+name: Synthetic owner roaming SQL
+on:
+  push:
+    branches: [fix/roaming-activation-readiness]
+  pull_request:
+    paths:
+      - 'sql/**'
+      - 'tests/**'
+      - '.github/workflows/roaming-synthetic.yml'
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: roaming_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGDATABASE: roaming_fixture
+      PGUSER: postgres
+      PGPASSWORD: fixture-only
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run disposable SQL fixture and assertions
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f tests/roaming-fixture.sql
+          psql -X -v ON_ERROR_STOP=1 -f sql/network-owner-sharing-control.sql
+          psql -X -v ON_ERROR_STOP=1 -f sql/network-owner-sharing-runtime.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/roaming-owner-integration.sql
