@@ -956,6 +956,8 @@ html[data-theme="dark"] a.btn.disabled {
 <script src="/radius/operations-core.js"></script>
 <script src="/radius/operations.js"></script>
 <script src="/radius/activation-review.js?v=20261220-activation1"></script>
+<script src="/radius/subscription-management.js?v=20261220-filters1"></script>
+<style>#rsubStats button.tile{font:inherit;text-align:start;cursor:pointer;width:100%;min-width:0}#rsubStats button.tile[aria-pressed="true"]{outline:2px solid var(--tx);outline-offset:-3px}#rsubStats button.tile:focus-visible{outline:3px solid var(--tx);outline-offset:-4px}.rsub-filters{flex-wrap:wrap}.rsub-filters input{min-width:130px}#rsubPager{margin-top:8px}</style>
 <script src="/radius/network-shares.js?v=owner-release2"></script>
 <script>
 (function () {
@@ -1935,41 +1937,7 @@ R.plans = async alive => {
 };
 
 // ═════ 13) طلبات الاشتراك + الاشتراكات
-R.reqs = async alive => {
-  const t = sessionStorage.getItem('ms_rt') || 'req';
-  const st = await rpc('rsub_stats').catch(() => ({})); if (!alive()) return;
-  V.innerHTML = hero('طلبات الاشتراك', 'إدارة ومتابعة طلبات الاشتراك الجديدة والتجديد والترقية، واشتراكات الشبكات', 'clip') +
-   `<div class="tiles">${tile('t-gold', 'clock', fmt(st.pending_requests), 'قيد المراجعة')}${tile('t-green', 'check', fmt(st.active), 'اشتراكات نشطة')}${tile('t-blue', 'play', fmt(st.trialing), 'تجريبية')}${tile('t-red', 'x', fmt(st.expired), 'منتهية')}${tile('t-violet', 'pause', fmt(st.suspended), 'موقوفة')}${tile('t-cyan', 'card', money(st.revenue_30d_sar), 'إيراد 30 يوم')}</div>` +
-   tabs('rT', [['req', 'الطلبات'], ['sub', 'الاشتراكات'], ['pay', 'المدفوعات']], t) + '<div id="rB"></div>';
-  $$('#rT button').forEach(b => b.onclick = () => { sessionStorage.setItem('ms_rt', b.dataset.t); route(); }); const B = $('#rB');
-  const STS = { pending: ['p-y', 'قيد المراجعة'], approved: ['p-g', 'تمت الموافقة'], rejected: ['p-r', 'مرفوض'], cancelled: ['p-x', 'ملغى'], active: ['p-g', 'نشط'], trialing: ['p-b', 'تجريبي'], expired: ['p-r', 'منتهي'], suspended: ['p-v', 'موقوف'], paid: ['p-g', 'مدفوع'], waived: ['p-b', 'معفى'] };
-  const sp = s => pill(...(STS[s] || ['p-x', s || '—']));
-  if (t === 'req') { let f = 'pending'; const load = async () => { const L = await rpc('rsub_requests_list', { p_status: f || null, p_limit: 100 }); if (!alive()) return;
-      $('#rq').innerHTML = table([['التاريخ', x => dt(x.created_at)], ['الشبكة', x => `<b>${esc(x.network_name || '')}</b><div class="ltr" style="color:var(--faint);font-size:12px">${esc(x.email || '')}</div>`], ['النوع', x => pill(x.kind === 'new' ? 'p-g' : x.kind === 'upgrade' ? 'p-v' : 'p-b', { new: 'اشتراك جديد', renew: 'تجديد', upgrade: 'ترقية', downgrade: 'تخفيض' }[x.kind] || x.kind)], ['الباقة', x => esc(x.plan_name || x.plan_code)], ['السعر', x => money(x.price_sar)], ['الحالة', x => sp(x.status)], ['ملاحظة', x => esc(x.note || x.reject_reason || '')],
-        ['الإجراءات', (x, i) => x.status === 'pending' ? `<div class="acts"><button class="btn sm b-em" data-ok="${i}">قبول</button><button class="btn sm b-red" data-no="${i}">رفض</button></div>` : x.status === 'rejected' ? `<button class="btn sm" data-del="${i}">حذف</button>` : '']], L, 'لا توجد طلبات');
-      ON('[data-ok]', 'click', b => { const x = L[b.dataset.ok]; modal(`<h3>قبول طلب — ${esc(x.network_name || '')}</h3><div class="kv"><span>الباقة</span><b>${esc(x.plan_name)}</b><span>السعر</span><b>${money(x.price_sar)}</b></div>
-        <div class="f2"><div><label>حالة الدفع</label><select id="k1"><option value="paid">مدفوع</option><option value="waived">معفى</option><option value="pending">لاحقاً</option></select></div><div><label>طريقة الدفع</label><input id="k2" placeholder="تحويل / نقدي"></div><div><label>المرجع</label><input id="k3"></div><div><label>المبلغ</label><input id="k4" type="number" value="${x.price_sar ?? ''}"></div></div><label>سبب الإعفاء (إن وجد)</label><input id="k5">
-        <div class="mact"><button class="btn b-em" id="ks">قبول</button><button class="btn" id="kx">إلغاء</button></div>`); $('#kx').onclick = close;
-        $('#ks').onclick = () => run(() => rpc('rsub_request_review', { p_id: x.id, p_approve: true, p_pay_status: $('#k1').value, p_pay_method: $('#k2').value || null, p_pay_ref: $('#k3').value || null, p_pay_amount: +$('#k4').value || null, p_waive_reason: $('#k5').value || null }), 'تم القبول', () => { close(); route(); }); });
-      ON('[data-no]', 'click', b => { const x = L[b.dataset.no]; modal(`<h3>رفض الطلب</h3><label>السبب</label><input id="k6"><div class="mact"><button class="btn b-red" id="ks">رفض</button><button class="btn" id="kx">إلغاء</button></div>`); $('#kx').onclick = close; $('#ks').onclick = () => run(() => rpc('rsub_request_review', { p_id: x.id, p_approve: false, p_reason: $('#k6').value }), 'رُفض', () => { close(); route(); }); });
-      ON('[data-del]', 'click', b => run(() => rpc('rsub_request_delete_rejected', { p_id: L[b.dataset.del].id }), 'حُذف')); };
-    B.innerHTML = `<div class="panel"><div class="bar"><select id="rf">${[['pending', 'قيد المراجعة'], ['approved', 'المقبولة'], ['rejected', 'المرفوضة'], ['', 'الكل']].map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div><div id="rq"></div></div>`;
-    $('#rf').onchange = e => { f = e.target.value; load(); }; await load();
-  } else if (t === 'sub') { let f = '', q = ''; const load = async () => { const L = await rpc('rsub_subscriptions_list', { p_status: f || null, p_q: q || null, p_limit: 100 }); if (!alive()) return;
-      $('#sq').innerHTML = table([['الشبكة', x => `<b>${esc(x.network || '')}</b><div class="ltr" style="color:var(--faint);font-size:12px">${esc(x.email || '')}</div>`], ['الباقة', x => esc(x.plan_name || x.plan_code)], ['الحالة', x => sp(x.status)], ['من', x => day(x.starts_at)], ['حتى', x => day(x.ends_at)], ['المتبقي', x => x.days_left != null ? `<span class="pill ${x.days_left < 7 ? 'p-r' : 'p-g'}">${x.days_left} يوم</span>` : '—'], ['الاستخدام', x => x.usage ? `${fmt(x.usage.cards)}/${fmt(x.max_cards)} كرت • ${fmt(x.usage.nas)}/${fmt(x.max_nas)} راوتر` : '—'],
-        ['الإجراءات', (x, i) => `<div class="acts"><button class="btn sm b-em" data-rn="${i}">تجديد</button>${x.status === 'suspended' ? `<button class="btn sm" data-rs="${i}">استئناف</button>` : `<button class="btn sm b-gold" data-sp="${i}">إيقاف</button>`}<button class="btn sm" data-tr="${i}">تمديد تجريبي</button></div>`]], L, 'لا توجد اشتراكات');
-      ON('[data-rn]', 'click', b => { const x = L[b.dataset.rn]; modal(`<h3>تجديد اشتراك — ${esc(x.network || '')}</h3><div class="f2"><div><label>الباقة (فارغ = نفس الباقة)</label><input id="g1" class="ltr" value="${esc(x.plan_code || '')}"></div><div><label>حالة الدفع</label><select id="g2"><option value="paid">مدفوع</option><option value="waived">معفى</option></select></div><div><label>طريقة الدفع</label><input id="g3"></div><div><label>المبلغ</label><input id="g4" type="number" value="${x.price_sar ?? ''}"></div></div><label>المرجع / سبب الإعفاء</label><input id="g5">
-        <div class="mact"><button class="btn b-em" id="gs">تجديد</button><button class="btn" id="gx">إلغاء</button></div>`); $('#gx').onclick = close;
-        $('#gs').onclick = () => run(() => rpc('rsub_subscription_renew', { p_owner: x.owner, p_plan_code: $('#g1').value.trim() || null, p_pay_status: $('#g2').value, p_pay_method: $('#g3').value || null, p_pay_amount: +$('#g4').value || null, p_pay_ref: $('#g2').value === 'paid' ? ($('#g5').value || null) : null, p_waive_reason: $('#g2').value === 'waived' ? ($('#g5').value || 'إعفاء') : null, p_idem: crypto.randomUUID() }), 'جُدّد', () => { close(); route(); }); });
-      ON('[data-sp]', 'click', async b => { const x = L[b.dataset.sp]; if (await confirmBox('إيقاف الاشتراك', `${esc(x.network || '')} — يتوقف الدخول الجديد لكروت الشبكة.`, 'إيقاف', true)) run(() => rpc('rsub_subscription_suspend', { p_owner: x.owner, p_reason: 'من اللوحة المركزية' }), 'أُوقف'); });
-      ON('[data-rs]', 'click', b => run(() => rpc('rsub_subscription_resume', { p_owner: L[b.dataset.rs].owner }), 'استُؤنف'));
-      ON('[data-tr]', 'click', b => { const x = L[b.dataset.tr]; modal(`<h3>تمديد تجريبي</h3><div class="f2"><div><label>الأيام</label><input id="t1" type="number" value="7"></div><div><label>السبب</label><input id="t2"></div></div><div class="mact"><button class="btn b-em" id="ts">تمديد</button><button class="btn" id="tx">إلغاء</button></div>`); $('#tx').onclick = close; $('#ts').onclick = () => run(() => rpc('rsub_subscription_extend_trial', { p_owner: x.owner, p_days: +$('#t1').value, p_reason: $('#t2').value || 'تمديد' }), 'مُدّد', () => { close(); route(); }); }); };
-    B.innerHTML = `<div class="panel"><div class="bar"><input id="sqq" placeholder="بحث بالشبكة أو البريد" style="flex:1"><select id="sf"><option value="">كل الحالات</option>${['active', 'trialing', 'expired', 'suspended', 'cancelled'].map(k => `<option value="${k}">${STS[k] ? STS[k][1] : k}</option>`).join('')}</select><button class="btn" id="sg">بحث</button></div><div id="sq"></div></div>`;
-    $('#sg').onclick = () => { q = $('#sqq').value.trim(); f = $('#sf').value; load(); }; await load();
-  } else { const L = await rpc('rsub_payments_list', { p_owner: null, p_limit: 200 }); if (!alive()) return;
-    B.innerHTML = `<div class="panel">${table([['التاريخ', x => dt(x.recorded_at)], ['البريد', x => `<span class="ltr">${esc(x.email || '')}</span>`], ['المبلغ', x => money(x.amount_sar)], ['الحالة', x => sp(x.status)], ['الطريقة', x => esc(x.method || '—')], ['المرجع', x => `<span class="ltr">${esc(x.reference || x.waive_reason || '—')}</span>`]], L, 'لا توجد مدفوعات')}</div>`; }
-};
-
+window.registerRadiusSubscriptionManagement({R,view:()=>V,rpc,esc,fmt,dt,day,hero,table,btn,pill,tile,tabs,$,toast,modal,close,route,hasPerm:p=>ME?.role==='super_admin'||(ME?.central_perms||[]).includes(p),signedIn:()=>!!S&&!!ME,storage:sessionStorage});
 
 // ═════ 15) اشتراكات التطبيق (تطبيق ميكروتك الشامل)
 const AST = { ACTIVE: ['p-g', 'نشط'], TRIAL: ['p-b', 'تجريبي'], TRIALING: ['p-b', 'تجريبي'], EXPIRED: ['p-r', 'منتهي'], SUSPENDED: ['p-v', 'موقوف'], NONE: ['p-x', 'بلا اشتراك'] };
