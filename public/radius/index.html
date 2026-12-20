@@ -892,7 +892,7 @@ html[data-theme="dark"] a.btn.disabled {
 
 </style>
 <link rel="stylesheet" href="/radius/theme-pro.css?v=conflict-details4">
-<script src="/radius/ar-display.js" defer></script>
+<script src="/radius/ar-display.js?v=20261220-audit" defer></script>
 <script>
 (function(){try{var t=localStorage.getItem('ms_theme')||'dark';document.documentElement.setAttribute('data-theme',t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=t==='light'?'#f4f7fb':'#071226';}catch(e){document.documentElement.setAttribute('data-theme','dark');}})();
 </script>
@@ -953,13 +953,13 @@ html[data-theme="dark"] a.btn.disabled {
 <div id="toast" class="hide"></div>
 <button id="pwaInstall" class="hide" type="button" aria-label="تثبيت تطبيق MikroShamel RADIUS">⬇️ تثبيت التطبيق</button>
 <script>window.MS_CONFIG={"url": "https://yvykqdaqfbzzvouytfop.supabase.co", "anonKey": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inl2eWtxZGFxZmJ6enZvdXl0Zm9wIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAzMzg2NzUsImV4cCI6MjEwNTkxNDY3NX0.wsLvEDIAX5FRQtmS9dySPP0ieGWsFJh8VhwCdaXdURY"};</script>
-<script src="/radius/operations-core.js"></script>
-<script src="/radius/operations.js"></script>
-<script src="/radius/network-shares.js?v=owner-release2"></script>
+<script src="/radius/operations-core.js?v=20261220-audit"></script>
+<script src="/radius/operations.js?v=20261220-audit"></script>
+<script src="/radius/network-shares.js?v=20261220-audit"></script>
 <script>
 (function () {
 'use strict';
-const C = window.MS_CONFIG, SB = C.url, KEY = C.anonKey, SK = 'ms_session', VER = 'v4.59.3-central-radius';
+const C = window.MS_CONFIG, SB = C.url, KEY = C.anonKey, SK = 'ms_session', VER = 'v4.59.3-central-radius-audit1';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 function setTheme(theme){
   const t=theme==='light'?'light':'dark';
@@ -983,21 +983,56 @@ const secs = s => s == null ? '—' : s < 90 ? `${s} ث` : s < 5400 ? `${Math.ro
 const money = n => n == null ? '—' : fmt(Math.round(n)) + ' ر.س';
 
 // ───── API
-let S = null;
-const loadS = () => { try { S = JSON.parse(sessionStorage.getItem(SK) || 'null'); } catch (e) { S = null; } };
-const saveS = j => { S = { at: j.access_token, rt: j.refresh_token, email: (j.user && j.user.email) || (S && S.email), exp: Date.now() + (j.expires_in || 3600) * 1000 }; sessionStorage.setItem(SK, JSON.stringify(S)); };
-async function auth(body, grant) {
+let S = null, authEpoch = 0, refreshTask = null;
+const loadS = () => {
+  try {
+    const x = JSON.parse(sessionStorage.getItem(SK) || 'null');
+    S = x && typeof x.at === 'string' && x.at && typeof x.rt === 'string' && x.rt && Number.isFinite(x.exp) ? x : null;
+  } catch (e) { S = null; }
+};
+const ensureSession = epoch => {
+  if (epoch !== authEpoch || !S) throw new Error('انتهت الجلسة، سجّل الدخول مجدداً');
+};
+const saveS = j => {
+  if (!j || typeof j.access_token !== 'string' || !j.access_token ||
+      typeof j.refresh_token !== 'string' || !j.refresh_token) throw new Error('استجابة تسجيل الدخول غير صالحة');
+  S = { at: j.access_token, rt: j.refresh_token, email: (j.user && j.user.email) || (S && S.email), exp: Date.now() + (Number(j.expires_in) || 3600) * 1000 };
+  sessionStorage.setItem(SK, JSON.stringify(S));
+};
+async function auth(body, grant, epoch = authEpoch) {
   const r = await fetch(SB + '/auth/v1/token?grant_type=' + grant, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error_description || j.msg || 'فشل تسجيل الدخول'); saveS(j);
+  const j = await r.json().catch(() => ({}));
+  if (epoch !== authEpoch) throw new Error('تم إلغاء الجلسة');
+  if (!r.ok) throw new Error(j.error_description || j.msg || 'فشل تسجيل الدخول');
+  saveS(j);
 }
-const refresh = () => auth({ refresh_token: S.rt }, 'refresh_token').catch(e => { logout(); throw new Error('انتهت الجلسة، سجّل الدخول مجدداً'); });
-async function req(path, opt = {}, retry = true) {
-  loadS(); if (!S) throw new Error('سجّل الدخول أولاً');
-  if (S.exp - Date.now() < 30000 && retry) await refresh();
-  const r = await fetch(SB + path, { ...opt, headers: { apikey: KEY, Authorization: 'Bearer ' + S.at, 'Content-Type': 'application/json', ...(opt.headers || {}) } });
-  if (r.status === 401 && retry) { await refresh(); return req(path, opt, false); }
+function refresh(epoch) {
+  ensureSession(epoch);
+  if (refreshTask?.epoch === epoch) return refreshTask.promise;
+  const promise = auth({ refresh_token: S.rt }, 'refresh_token', epoch).catch(e => {
+    if (epoch === authEpoch) logout();
+    throw new Error('انتهت الجلسة، سجّل الدخول مجدداً');
+  }).finally(() => {
+    if (refreshTask?.promise === promise) refreshTask = null;
+  });
+  refreshTask = {epoch, promise};
+  return promise;
+}
+async function req(path, opt = {}, retry = true, epoch = authEpoch) {
+  ensureSession(epoch);
+  if (S.exp - Date.now() < 30000 && retry) await refresh(epoch);
+  ensureSession(epoch);
+  const access = S.at;
+  const r = await fetch(SB + path, { ...opt, headers: { apikey: KEY, Authorization: 'Bearer ' + access, 'Content-Type': 'application/json', ...(opt.headers || {}) } });
+  ensureSession(epoch);
+  if (r.status === 401 && retry) {
+    if (S.at === access) await refresh(epoch);
+    return req(path, opt, false, epoch);
+  }
   const t = await r.text(); let j = null; try { j = t ? JSON.parse(t) : null; } catch (e) { }
+  ensureSession(epoch);
   if (!r.ok) { const m = (j && (j.message || j.hint)) || 'خطأ في الخادم'; throw new Error(/central administrator only|admins only|permission denied|forbidden/i.test(m) ? 'غير مصرّح: هذه العملية للمدير المركزي فقط' : m); }
+  if (t && j === null && t.trim() !== 'null') throw new Error('استجابة الخادم غير صالحة');
   if (j && typeof j === 'object' && !Array.isArray(j) && j.ok === false) throw new Error(j.message || j.error || j.reason || 'رُفضت العملية');
   return j;
 }
@@ -1014,17 +1049,19 @@ const rest = p => req('/rest/v1/' + p, { method: 'GET' });
 
 // ───── UI helpers
 const toast = (m, bad) => { const t = $('#toast'); t.textContent = m; t.className = bad ? 'bad' : ''; clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hide'), bad ? 5500 : 2800); };
-const modal = (h, wide) => { const b = $('#mbox'); b.className = wide ? 'wide' : ''; b.innerHTML = h; $('#modal').classList.remove('hide'); const f = $('input,select,textarea', b); f && f.focus(); };
-const close = () => { $('#modal').classList.add('hide'); $('#mbox').innerHTML = ''; };
+let pendingConfirm = null;
+const modal = (h, wide) => { if (pendingConfirm) { const resolve = pendingConfirm; pendingConfirm = null; resolve(false); } const b = $('#mbox'); b.className = wide ? 'wide' : ''; b.innerHTML = h; $('#modal').classList.remove('hide'); const f = $('input,select,textarea', b); f && f.focus(); };
+const close = (result = false) => { const resolve = pendingConfirm; pendingConfirm = null; $('#modal').classList.add('hide'); $('#mbox').innerHTML = ''; if (resolve) resolve(result === true); };
 function confirmBox(title, body, ok = 'تأكيد', danger = false, typed = null) {
   return new Promise(res => {
     modal(`<h3>${esc(title)}</h3><div style="line-height:1.9;color:var(--dim)">${body}</div>${typed ? `<label>للتأكيد اكتب: <b style="color:var(--tx)">${esc(typed)}</b></label><input id="cfT" autocomplete="off">` : ''}
       <div class="mact"><button class="btn ${danger ? 'b-red' : 'b-em'}" id="cfOk" ${typed ? 'disabled' : ''}>${esc(ok)}</button><button class="btn" id="cfNo">إلغاء</button></div>`);
     if (typed) $('#cfT').oninput = e => { $('#cfOk').disabled = e.target.value.trim() !== typed; };
-    $('#cfOk').onclick = () => { close(); res(true); }; $('#cfNo').onclick = () => { close(); res(false); };
+    pendingConfirm = res;
+    $('#cfOk').onclick = () => close(true); $('#cfNo').onclick = () => close();
   });
 }
-async function run(fn, okMsg, after) { try { const r = await fn(); okMsg && toast(okMsg); after ? after(r) : route(); return r; } catch (e) { toast(e.message, true); } }
+async function run(fn, okMsg, after) { const epoch=authEpoch, page=tok; try { const r = await fn(); if(epoch!==authEpoch || page!==tok || !ME) return r; okMsg && toast(okMsg); after ? after(r) : route(); return r; } catch (e) { if(epoch===authEpoch && page===tok && ME) toast(e.message, true); } }
 const pill = (c, t) => `<span class="pill ${c}">${esc(t)}</span>`;
 const table = (cols, rows, empty = 'لا توجد بيانات') => {
   if (!rows || !rows.length) return `<div class="tw"><div class="empty">${esc(empty)}</div></div>`;
@@ -1091,11 +1128,13 @@ function nav() {
   $('#side').innerHTML = '<div class="hd">👑 الإدارة المركزية</div>' + links + '<div class="ver"><span>الإصدار</span><b>' + VER + '</b></div>';
 }
 async function route() {
-  const parts = (location.hash.replace(/^#\//, '') || 'dash').split('/'), k = parts[0], pg = R[k] ? k : 'dash'; R.arg = parts[1] || null;
+  if (!S || !ME) return;
+  close();
+  const parts = (location.hash.replace(/^#\//, '') || 'dash').split('/'), k = parts[0], pg = Object.hasOwn(R,k) && typeof R[k] === 'function' ? k : 'dash'; R.arg = parts[1] || null;
   if ((pg === 'cards' || pg === 'ip' || pg === 'shares') && (!ME || ME.role !== 'super_admin')) { location.hash = '#/dash'; return; }
   $$('#side a').forEach(a => { const active = a.dataset.k === (pg === 'net' ? 'nets' : pg); a.classList.toggle('on',active); if(active) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current'); }); document.body.classList.remove('nav');
   const my = ++tok; V = $('#view'); V.innerHTML = '<div class="tiles"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>';
-  try { await R[pg](() => my === tok); } catch (e) { if (my === tok) V.innerHTML = `<div class="note bad">تعذر التحميل: ${esc(e.message)} <button class="btn sm" id="rt">إعادة المحاولة</button></div>`; const b = $('#rt'); b && (b.onclick = route); }
+  try { await R[pg](() => my === tok); } catch (e) { if (my !== tok) return; V.innerHTML = `<div class="note bad">تعذر التحميل: ${esc(e.message)} <button class="btn sm" id="rt">إعادة المحاولة</button></div>`; const b = $('#rt'); b && (b.onclick = route); }
   window.scrollTo(0, 0);
 }
 const R = {};
@@ -1592,19 +1631,36 @@ R.net = async alive => {
   $$('#ntT button').forEach(b => b.onclick = () => { sessionStorage.setItem('ms_nt', b.dataset.t); route(); });
   const B = $('#ntB');
   if (t === 'plans') return netPlans(B, own, pl);
-  const st = { status: '', q: '', plan: '', off: 0 }, sel = new Set(); let rows = [], total = 0;
+  const st = { status: '', q: '', plan: '', off: 0 }, sel = new Set(); let rows = [], total = 0, cardSeq = 0, loading = false;
   const SC = { new: ['p-y', 'جديد'], used: ['p-g', 'مستخدم'], expired: ['p-r', 'منتهي'], disabled: ['p-x', 'معطّل'] };
   B.innerHTML = `<div class="panel"><div class="bar">${btn('cGen', 'إضافة كروت', 'b-blue', 'plus')}${btn('cOne', 'كرت واحد', 'b-em', 'plus')}<span class="grow"></span>${btn('cRef', 'تحديث', '', 'refresh')}${btn('cTop', 'رصيد للمحدد (0)', '', 'plus')}${btn('cDel', 'حذف المحدد (0)', 'b-red', 'trash')}</div><div class="bar">${btn('cExport','تصدير المحدد من هذه الصفحة','','down')}${btn('cPrint','طباعة المحدد من هذه الصفحة','','card')}</div>
     <div class="bar"><input id="cq" placeholder="بحث: كرت / ملاحظة / دفعة" style="flex:1"><select id="cp"><option value="">كل الباقات</option>${pl.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>
     <div class="tabs" id="cst">${[['', 'الكل'], ['new', 'جديدة'], ['used', 'مستخدمة'], ['expired', 'منتهية'], ['disabled', 'معطّلة']].map(([k, v]) => `<button data-s="${k}" class="${k === '' ? 'on' : ''}">${v}</button>`).join('')}</div><div id="ct"></div></div>`;
-  const upd = () => { $('#cTop').innerHTML = I('plus') + `رصيد للمحدد (${sel.size})`; $('#cDel').innerHTML = I('trash') + `حذف المحدد (${sel.size})`; $('#cTop').disabled = $('#cDel').disabled = !sel.size; };
-  const load = async () => { const r = await rpc('rsub_owner_cards2', { p_owner: own, p_status: st.status || null, p_q: st.q || null, p_plan: st.plan || null, p_limit: 50, p_offset: st.off }); rows = r.rows || []; total = r.total || 0;
+  const upd = () => { $('#cTop').innerHTML = I('plus') + `رصيد للمحدد (${sel.size})`; $('#cDel').innerHTML = I('trash') + `حذف المحدد (${sel.size})`; $('#cTop').disabled = $('#cDel').disabled = $('#cExport').disabled = $('#cPrint').disabled = loading || !sel.size; };
+  const load = async () => {
+    if (!alive()) return;
+    const seq = ++cardSeq;
+    loading = true; sel.clear(); rows = []; upd();
+    $('#ct').innerHTML = '<div class="note">جارٍ تحميل الكروت…</div>';
+    try {
+      const r = await rpc('rsub_owner_cards2', { p_owner: own, p_status: st.status || null, p_q: st.q || null, p_plan: st.plan || null, p_limit: 50, p_offset: st.off });
+    if (!alive() || seq !== cardSeq) return;
+    if (!Array.isArray(r?.rows) || !Number.isSafeInteger(Number(r.total)) || Number(r.total)<0) throw new Error('استجابة الكروت غير صالحة');
+    rows = r.rows; total = Number(r.total);
+    if (!rows.length && st.off >= total && st.off > 0) { st.off = Math.max(0, Math.ceil(total / 50) * 50 - 50); return load(); }
+    loading = false; upd();
     $('#ct').innerHTML = table([['✓', x => `<input type="checkbox" data-ck="${esc(x.username)}" ${sel.has(x.username) ? 'checked' : ''} style="width:18px;height:18px">`], ['رقم الكرت', x => `<div class="card-number-cell"><b class="ltr card-number-value">${esc(x.username)}</b><button class="btn sm card-copy" data-copy-card="${esc(x.username)}" title="نسخ رقم الكرت">نسخ</button></div>${x.password && x.password !== x.username ? `<div class="ltr" style="color:var(--faint);font-size:12px">كلمة السر: ${esc(x.password)}</div>` : ''}`], ['الباقة', x => esc(x.plan_name || '—')], ['الحالة', x => pill(...(SC[x.status] || ['p-x', x.status]))], ['السعر', x => fmt(x.price)], ['المتبقي', x => x.valid_left_days != null ? fmt(x.valid_left_days) + ' يوم' : '—'], ['أول دخول', x => x.first_login ? dt(x.first_login) : '—'], ['الدفعة', x => `<span class="ltr" style="font-size:12px">${esc(x.batch || '')}</span>`], ['ملاحظة', x => esc(x.note || '—')], ['', (x, i) => `<button class="btn sm" data-ed="${i}">تعديل</button>`]], rows, 'لا توجد كروت') +
-      `<div class="pager"><span>${fmt(st.off + 1)}–${fmt(st.off + rows.length)} من ${fmt(total)}</span><span class="acts"><button class="btn sm" id="cpv" ${st.off ? '' : 'disabled'}>السابق</button><button class="btn sm" id="cnx" ${st.off + 50 < total ? '' : 'disabled'}>التالي</button></span></div>`;
+      `<div class="pager"><span>${fmt(rows.length ? st.off + 1 : 0)}–${fmt(st.off + rows.length)} من ${fmt(total)}</span><span class="acts"><button class="btn sm" id="cpv" ${st.off ? '' : 'disabled'}>السابق</button><button class="btn sm" id="cnx" ${st.off + 50 < total ? '' : 'disabled'}>التالي</button></span></div>`;
     $$('[data-ck]', B).forEach(b => b.onchange = () => { b.checked ? sel.add(b.dataset.ck) : sel.delete(b.dataset.ck); upd(); });
     $$('[data-copy-card]', B).forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copyCard); toast('تم نسخ رقم الكرت'); } catch { toast('رقم الكرت: ' + b.dataset.copyCard, true); } });
     $('#cpv').onclick = () => { st.off -= 50; load(); }; $('#cnx').onclick = () => { st.off += 50; load(); };
-    $$('[data-ed]', B).forEach(b => b.onclick = () => edit(rows[b.dataset.ed])); };
+    $$('[data-ed]', B).forEach(b => b.onclick = () => edit(rows[b.dataset.ed]));
+    } catch (e) {
+      if (!alive() || seq !== cardSeq) return;
+      loading = false; upd();
+      $('#ct').innerHTML = '<div class="note bad">'+esc(e.message)+'</div>';
+    }
+  };
   const edit = x => { modal(`<h3>تعديل الكرت <span class="ltr card-number-title">${esc(x.username)}</span></h3><div class="card-number-editor"><label>رقم الكرت</label><div class="card-number-row"><input id="e0" class="ltr" value="${esc(x.username)}" maxlength="64"><button class="btn sm" id="e0copy" type="button">نسخ</button></div></div><div class="f2"><div><label>الباقة</label><select id="e1">${pl.map(p => `<option value="${p.id}" ${p.id === x.plan_id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div><div><label>كلمة السر (فارغ = بدون تغيير)</label><input id="e2" class="ltr"></div></div><label>ملاحظة</label><input id="e3" value="${esc(x.note || '')}">
       <div class="sw"><span>معطّل</span><input type="checkbox" class="tg" id="e4" ${x.status === 'disabled' ? 'checked' : ''}></div><div class="sw"><span>فك ربط الجهاز (MAC)</span><input type="checkbox" class="tg" id="e5"></div><div class="sw"><span>إعادة الكرت جديداً (يُصفَّر الاستهلاك)</span><input type="checkbox" class="tg" id="e6"></div>
       <div class="mact"><button class="btn b-em" id="es">حفظ</button><button class="btn" id="ex">إلغاء</button></div>`);
@@ -1627,7 +1683,7 @@ R.net = async alive => {
   upd(); await load();
 };
 function netPlans(B, own, pl) {
-  B.innerHTML = `<div class="panel"><h3>${I('tag')}باقات الشبكة<span class="r">${btn('npAdd', 'إضافة باقة', 'b-em sm', 'plus')}</span></h3>` + table([['الباقة', p => `<b>${esc(p.name)}</b>`], ['السرعة (تنزيل/رفع)', p => `<span class="ltr">${esc(p.rate_down || '∞')} / ${esc(p.rate_up || '∞')}</span>`], ['المدة', p => p.validity_days ? p.validity_days + ' يوم' : '—'], ['وقت الاستخدام', p => p.uptime_minutes ? fmt(p.uptime_minutes) + ' د' : 'غير محدود'], ['البيانات', p => p.data_mb ? fmt(p.data_mb) + ' MB' : 'غير محدود'], ['الأجهزة', p => fmt(p.shared_users)], ['السعر', p => fmt(p.price)], ['الكروت', p => `${fmt(p.cards)} (${fmt(p.cards_used)} مستخدمة)`], ['الحالة', p => p.active ? pill('p-g', 'نشطة') : pill('p-r', 'موقوفة')],
+  B.innerHTML = `<div class="panel"><h3>${I('tag')}باقات الشبكة<span class="r">${btn('npAdd', 'إضافة باقة', 'b-em sm', 'plus')}</span></h3>` + table([['الباقة', p => `<b>${esc(p.name)}</b>`], ['السرعة (تنزيل/رفع)', p => `<span class="ltr">${esc(p.rate_down || '∞')} / ${esc(p.rate_up || '∞')}</span>`], ['المدة', p => p.validity_days ? p.validity_days + ' يوم' : '—'], ['وقت الاستخدام', p => p.uptime_minutes != null ? fmt(p.uptime_minutes) + ' د' : 'غير محدود'], ['البيانات', p => p.data_mb != null ? fmt(p.data_mb) + ' MB' : 'غير محدود'], ['الأجهزة', p => fmt(p.shared_users)], ['السعر', p => fmt(p.price)], ['الكروت', p => `${fmt(p.cards)} (${fmt(p.cards_used)} مستخدمة)`], ['الحالة', p => p.active ? pill('p-g', 'نشطة') : pill('p-r', 'موقوفة')],
     ['', (p, i) => `<div class="acts"><button class="btn sm" data-e="${i}">تعديل</button><button class="btn sm ${p.active ? 'b-gold' : 'b-em'}" data-a="${i}">${p.active ? 'إيقاف' : 'تفعيل'}</button><button class="btn sm b-red" data-d="${i}">حذف</button></div>`]], pl, 'لا توجد باقات') + '</div>';
   const form = p => { p = p || { active: true, shared_users: 1, service: 'hotspot' };
     modal(`<h3>${p.id ? 'تعديل' : 'إضافة'} باقة</h3><div class="note warn">التعديل يُطبَّق على الكروت عند دخولها التالي. المتصلون لا يُفصلون.</div><div class="f3"><div><label>الاسم</label><input id="n1" value="${esc(p.name || '')}"></div><div><label>السعر</label><input id="n2" type="number" value="${p.price ?? 0}"></div><div><label>الأجهزة المشتركة</label><input id="n3" type="number" value="${p.shared_users ?? 1}"></div>
@@ -1920,7 +1976,7 @@ R.plans = async alive => {
     $('#pn').onchange = e => { sessionStorage.setItem('ms_pn', e.target.value); route(); };
     const pl = own ? await rpc('rsub_owner_plans', { p_owner: own }) : []; if (!alive()) return;
     $('#np').innerHTML = `<div class="tiles">${tile('t-violet', 'tag', fmt(pl.length), 'الباقات')}${tile('t-green', 'play', fmt(pl.filter(p => p.active).length), 'نشطة')}${tile('t-blue', 'card', fmt(pl.reduce((a, p) => a + (+p.cards || 0), 0)), 'الكروت')}${tile('t-cyan', 'users', fmt(pl.reduce((a, p) => a + (+p.cards_used || 0), 0)), 'مستخدمة')}</div>` +
-      table([['الباقة', p => `<b>${esc(p.name)}</b>`], ['السرعة (تنزيل/رفع)', p => `<span class="ltr">${esc(p.rate_down || '∞')} / ${esc(p.rate_up || '∞')}</span>`], ['المدة', p => p.validity_days ? p.validity_days + ' يوم' : '—'], ['وقت الاستخدام', p => p.uptime_minutes ? fmt(p.uptime_minutes) + ' د' : 'غير محدود'], ['البيانات', p => p.data_mb ? fmt(p.data_mb) + ' MB' : 'غير محدود'], ['الأجهزة', p => fmt(p.shared_users)], ['السعر', p => fmt(p.price)], ['الكروت', p => `${fmt(p.cards)} (${fmt(p.cards_used)} مستخدمة)`], ['الحالة', p => p.active ? pill('p-g', 'نشطة') : pill('p-r', 'موقوفة')],
+      table([['الباقة', p => `<b>${esc(p.name)}</b>`], ['السرعة (تنزيل/رفع)', p => `<span class="ltr">${esc(p.rate_down || '∞')} / ${esc(p.rate_up || '∞')}</span>`], ['المدة', p => p.validity_days ? p.validity_days + ' يوم' : '—'], ['وقت الاستخدام', p => p.uptime_minutes != null ? fmt(p.uptime_minutes) + ' د' : 'غير محدود'], ['البيانات', p => p.data_mb != null ? fmt(p.data_mb) + ' MB' : 'غير محدود'], ['الأجهزة', p => fmt(p.shared_users)], ['السعر', p => fmt(p.price)], ['الكروت', p => `${fmt(p.cards)} (${fmt(p.cards_used)} مستخدمة)`], ['الحالة', p => p.active ? pill('p-g', 'نشطة') : pill('p-r', 'موقوفة')],
         ['', (p, i) => `<div class="acts"><button class="btn sm" data-e="${i}">تعديل</button><button class="btn sm ${p.active ? 'b-gold' : 'b-em'}" data-a="${i}">${p.active ? 'إيقاف' : 'تفعيل'}</button></div>`]], pl, 'لا توجد باقات');
     const form = p => { p = p || { active: true, shared_users: 1, service: 'hotspot' };
       modal(`<h3>${p.id ? 'تعديل' : 'إضافة'} باقة شبكة</h3><div class="note warn">تعديل الباقة يطبَّق على الكروت عند دخولها التالي. الكروت المتصلة لا تُفصل.</div><div class="f3"><div><label>الاسم</label><input id="n1" value="${esc(p.name || '')}"></div><div><label>السعر</label><input id="n2" type="number" value="${p.price ?? 0}"></div><div><label>الأجهزة المشتركة</label><input id="n3" type="number" value="${p.shared_users ?? 1}"></div>
@@ -2125,20 +2181,44 @@ R.settings = async alive => {
 };
 
 // ───── boot
-function logout() { sessionStorage.removeItem(SK); S = null; $('#app').classList.add('hide'); $('#login').classList.remove('hide'); }
-async function enter() {
-  const p = await rpc('rsub_my_perms', { p_network: null }), cp = p.central_perms || [];
-  if (!cp.length) { logout(); throw new Error('هذا الحساب لا يملك صلاحية الدخول إلى الإدارة المركزية'); }
-  ME = p; $('#meName').textContent = S.email || ''; $('#meRole').textContent = RN[p.role] || 'مدير النظام';
-  $('#login').classList.add('hide'); $('#app').classList.remove('hide'); nav(); route(); status();
+function logout() {
+  authEpoch++; tok++; refreshTask = null; ME = null; S = null;
+  sessionStorage.removeItem(SK); clearTimeout(status.t);
+  close(); $('#view').replaceChildren(); $('#side').replaceChildren(); $$('.ops-print-frame').forEach(frame=>frame.remove());
+  $('#meName').textContent = ''; $('#meRole').textContent = '';
+  $('#lpass').value = ''; document.body.classList.remove('nav');
+  $('#app').classList.add('hide'); $('#login').classList.remove('hide');
 }
-async function status() {
-  try { const o = await rpc('cc_overview'), n = o.nodes || [], ok = n.length && n.some(x => x.age < 180 && (x.info || {}).radius === 'active'); const s = $('#sys'); s.classList.toggle('bad', !ok); s.querySelector('span').textContent = ok ? 'النظام يعمل' : 'تحقق من الخوادم';
-    const nt = await rpc('rsub_notifications_list', { p_unread_only: true }).catch(() => []); const b = $('#bellN'); b.textContent = nt.length; b.classList.toggle('hide', !nt.length); } catch (e) { }
-  clearTimeout(status.t); status.t = setTimeout(status, 60000);
+async function enter() {
+  const epoch = authEpoch;
+  const p = await rpc('rsub_my_perms', { p_network: null }), cp = p?.central_perms;
+  ensureSession(epoch);
+  if (!Array.isArray(cp) || !cp.length) throw new Error('هذا الحساب لا يملك صلاحية الدخول إلى الإدارة المركزية');
+  ME = p; $('#meName').textContent = S.email || ''; $('#meRole').textContent = RN[p.role] || 'مدير النظام';
+  $('#login').classList.add('hide'); $('#app').classList.remove('hide'); nav(); route(); status(epoch);
+}
+async function status(epoch = authEpoch) {
+  if (!S || !ME || epoch !== authEpoch) return;
+  const s = $('#sys'), b = $('#bellN');
+  try {
+    const o = await rpc('cc_overview'), n = o.nodes || [];
+    ensureSession(epoch);
+    const ok = n.some(x => x.age != null && x.age < 180 && (x.info || {}).radius === 'active');
+    s.classList.toggle('bad', !ok); s.querySelector('span').textContent = ok ? 'النظام يعمل' : 'تحقق من الخوادم';
+    const nt = await rpc('rsub_notifications_list', { p_unread_only: true }).catch(()=>null);
+    ensureSession(epoch);
+    b.textContent = Array.isArray(nt) ? nt.length : ''; b.classList.toggle('hide', !Array.isArray(nt) || !nt.length);
+  } catch (e) {
+    if (epoch === authEpoch && S && ME) {
+      s.classList.add('bad'); s.querySelector('span').textContent = 'تعذر التحقق من الحالة';
+      b.textContent = ''; b.classList.add('hide');
+    }
+  } finally {
+    if (epoch === authEpoch && S && ME) { clearTimeout(status.t); status.t = setTimeout(() => status(epoch), 60000); }
+  }
 }
 function clock() { const d = new Date(); $('#clock').innerHTML = d.toLocaleDateString('ar', { weekday: 'long', day: 'numeric', month: 'long' }) + '<br>' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); }
-$('#lf').onsubmit = async e => { e.preventDefault(); $('#lerr').textContent = ''; $('#lgo').disabled = true; try { await auth({ email: $('#lemail').value.trim(), password: $('#lpass').value }, 'password'); await enter(); } catch (x) { $('#lerr').textContent = x.message; } $('#lgo').disabled = false; };
+$('#lf').onsubmit = async e => { e.preventDefault(); if($('#lgo').disabled)return; $('#lerr').textContent = ''; $('#lgo').disabled = true; const password = $('#lpass').value; try { logout(); await auth({ email: $('#lemail').value.trim(), password: password }, 'password'); await enter(); } catch (x) { logout(); $('#lerr').textContent = x.message; } finally { $('#lgo').disabled = false; } };
 $('#logout').onclick = logout; $('#burger').onclick = () => document.body.classList.toggle('nav'); $('#bell').onclick = () => location.hash = '#/mon';
 $('#modal').onclick = e => { if (e.target.id === 'modal') close(); };
 document.addEventListener('click', e => {
@@ -2158,7 +2238,7 @@ document.addEventListener('click', e => { const th = e.target.closest('th[data-s
   [...tb.rows].sort((a, b) => { const x = key(a), y = key(b); const r = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'ar'); return dir === 'asc' ? r : -r; }).forEach(r => tb.appendChild(r)); });
 window.addEventListener('hashchange', () => { if (ME) route(); });
 setInterval(clock, 30000); clock();
-loadS(); if (S) enter().catch(e => { $('#lerr').textContent = e.message; });
+loadS(); if (S) { const epoch=authEpoch; enter().catch(e => { if (epoch===authEpoch) { logout(); $('#lerr').textContent = e.message; } }); }
 })();
 
 </script>

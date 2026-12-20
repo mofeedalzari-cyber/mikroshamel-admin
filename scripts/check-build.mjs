@@ -8,7 +8,7 @@ assert.equal(cfg.name, 'mikroshamel-admin');
 assert.equal(cfg.assets.directory, './public');
 const html = read('public/radius/index.html');
 const local = url => resolve('public', url.split('?')[0].replace(/^\//, ''));
-const required = new Set(['/radius/index.html','/radius/service-worker.js']);
+const required = new Set(['/radius/index.html','/radius/service-worker.js','/radius/operations-print.css']);
 for (const m of html.matchAll(/<(?:script|link|img)\b[^>]*?\s(?:src|href)=["'](\/radius\/[^"']+)["']/gi)) required.add(m[1]);
 const manifest = JSON.parse(read('public/radius/manifest.webmanifest'));
 for (const icon of manifest.icons) required.add(icon.src);

@@ -1,0 +1,10 @@
+@page { size: A4 portrait; margin: 10mm; }
+* { box-sizing: border-box; }
+html { color: #17223a; background: #fff; font-family: Arial, sans-serif; }
+body { margin: 0; font-size: 11pt; }
+h1 { margin: 0 0 5mm; font-size: 17pt; text-align: center; }
+.print-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3mm; }
+article { border: 0.35mm solid #253858; border-radius: 2mm; padding: 4mm; break-inside: avoid; page-break-inside: avoid; overflow-wrap: anywhere; }
+h2 { font-size: 13pt; margin: 0 0 3mm; border-bottom: 0.2mm solid #a0aec0; padding-bottom: 2mm; }
+p { margin: 2mm 0 1mm; }
+strong { display: block; font-size: 14pt; font-family: Arial, sans-serif; text-align: center; }
