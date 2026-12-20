@@ -957,6 +957,8 @@ html[data-theme="dark"] a.btn.disabled {
 <script src="/radius/operations.js"></script>
 <script src="/radius/activation-review.js?v=20261220-activation1"></script>
 <script src="/radius/subscription-management.js?v=20261220-filters1"></script>
+<script src="/radius/app-subscriptions.js?v=20261220-appsubs1"></script>
+<style>#appStats button.tile{font:inherit;text-align:start;cursor:pointer;width:100%;min-width:0}#appStats button.tile[aria-pressed="true"]{outline:2px solid var(--tx);outline-offset:-3px}#appStats button.tile:focus-visible{outline:3px solid var(--tx);outline-offset:-4px}#appPager{margin-top:8px}.app-subscriptions-search{flex-wrap:wrap}</style>
 <style>#rsubStats button.tile{font:inherit;text-align:start;cursor:pointer;width:100%;min-width:0}#rsubStats button.tile[aria-pressed="true"]{outline:2px solid var(--tx);outline-offset:-3px}#rsubStats button.tile:focus-visible{outline:3px solid var(--tx);outline-offset:-4px}.rsub-filters{flex-wrap:wrap}.rsub-filters input{min-width:130px}#rsubPager{margin-top:8px}</style>
 <script src="/radius/network-shares.js?v=owner-release2"></script>
 <script>
@@ -1075,7 +1077,7 @@ const PAGES = [
   ['shares', 'مشاركة الكروت بين الشبكات', 'net', 'super_admin'],
   ['nas', 'الراوترات (NAS)', 'router'], ['ip', 'مجموعات عناوين IP', 'ip', 'super_admin'], ['db', 'اتصال قاعدة البيانات', 'db'], ['backup', 'النسخ الاحتياطي والاستعادة', 'cloud'],
   ['sessions', 'جلسات FreeRADIUS', 'wifi'], ['reports', 'التقارير', 'log'], ['mon', 'المراقبة والتنبيهات', 'bell'], ['audit', 'سجل العمليات', 'log'], ['users', 'الصلاحيات والمستخدمين', 'users'], ['plans', 'باقات FreeRADIUS', 'tag'],
-  ['activations', 'طلبات تفعيل الراديوس', 'shield', 'super_admin'], ['reqs', 'طلبات الاشتراك', 'clip'], ['app', 'اشتراكات التطبيق', 'card'], ['settings', 'إعدادات النظام', 'sliders']];
+  ['activations', 'طلبات تفعيل الراديوس', 'shield', 'super_admin'], ['reqs', 'طلبات الاشتراك', 'clip'], ['app', 'اشتراكات التطبيق', 'card', 'super_admin'], ['settings', 'إعدادات النظام', 'sliders']];
 let V, ME = null, tok = 0;
 function nav() {
   const pages = PAGES.filter(([, , , role]) => !role || ME?.role === role);
@@ -1942,61 +1944,19 @@ window.registerRadiusSubscriptionManagement({R,view:()=>V,rpc,esc,fmt,dt,day,her
 // ═════ 15) اشتراكات التطبيق (تطبيق ميكروتك الشامل)
 const AST = { ACTIVE: ['p-g', 'نشط'], TRIAL: ['p-b', 'تجريبي'], TRIALING: ['p-b', 'تجريبي'], EXPIRED: ['p-r', 'منتهي'], SUSPENDED: ['p-v', 'موقوف'], NONE: ['p-x', 'بلا اشتراك'] };
 const ast = s => pill(...(AST[String(s || '').toUpperCase()] || ['p-x', s || '—']));
+const appManagement=window.registerAppSubscriptions({rpc,$,esc,fmt,dt,day,ago,secs,hero,table,btn,pill,tile,modal,close,toast,storage:sessionStorage,canAdmin:()=>ME?.role==='super_admin',signedIn:()=>!!S&&!!ME});
 R.app = async alive => {
-  const t = sessionStorage.getItem('ms_apt') || 'subs';
+  const candidate=sessionStorage.getItem('ms_apt');
+  const t=['subs','plans','tun'].includes(candidate)?candidate:'subs';
+  if(ME?.role!=='super_admin'){V.innerHTML=hero('اشتراكات التطبيق','','card')+'<div class="note bad">هذه الصفحة مخصصة لمدير النظام.</div>';return}
   V.innerHTML = hero('اشتراكات التطبيق', 'مشتركو تطبيق ميكروتك الشامل: الاشتراك، الأجهزة، الراوترات، وباقات التطبيق والأنفاق السحابية', 'card') + tabs('apT', [['subs', 'المشتركون'], ['plans', 'باقات التطبيق'], ['tun', 'الأنفاق السحابية']], t) + '<div id="apB" class="app-subscriptions-content"></div>';
   $$('#apT button').forEach(b => b.onclick = () => { sessionStorage.setItem('ms_apt', b.dataset.t); route(); }); const B = $('#apB');
-  if (t === 'subs') {
-    let q = '', f = '', L = [], cnt = {};
-    const load = async () => {
-      const [rows, rc] = await Promise.all([rpc('admin_search_subscriptions', { p_query: q, p_limit: 300 }), rpc('admin_router_counts').catch(() => [])]); if (!alive()) return;
-      cnt = Object.fromEntries((rc || []).map(x => [x.user_id, x])); L = (rows || []).map(x => ({ ...x, rt_n: (cnt[x.user_id] || {}).routers ?? 0, rt_max: (cnt[x.user_id] || {}).max_routers ?? null })); draw();
-    };
-    const draw = () => {
-      const R2 = L.filter(x => !f || String(x.status).toUpperCase() === f), c = k => L.filter(x => String(x.status).toUpperCase() === k).length;
-      $('#apS').innerHTML = `<div class="tiles">${tile('t-blue', 'users', fmt(L.length), 'المشتركون (نتيجة البحث)')}${tile('t-green', 'check', fmt(c('ACTIVE')), 'نشط')}${tile('t-cyan', 'play', fmt(c('TRIAL') + c('TRIALING')), 'تجريبي')}${tile('t-red', 'x', fmt(c('EXPIRED')), 'منتهي')}${tile('t-violet', 'pause', fmt(c('SUSPENDED')), 'موقوف')}${tile('t-gold', 'clock', fmt(L.filter(x => x.seconds_left > 0 && x.seconds_left < 7 * 86400).length), 'ينتهي خلال 7 أيام')}</div>` +
-        table([['المشترك', x => `<b class="ltr">${esc(x.email || '—')}</b><div class="ltr" style="color:var(--faint);font-size:11.5px">${esc(x.public_id)}</div>`], ['الحالة', x => ast(x.status)], ['الباقة', x => esc(x.plan_name || x.plan || '—')], ['ينتهي', x => x.ends_at ? `${day(x.ends_at)}<div style="color:var(--faint);font-size:11.5px">${x.seconds_left > 0 ? 'متبقي ' + secs(x.seconds_left) : ''}</div>` : '—'],
-          ['الجهاز', x => x.device_name ? `${esc(x.device_name)}${x.device_locked ? ' ' + pill('p-y', 'مقفل') : ''}` : '—'], ['الراوترات', x => `${fmt(x.rt_n)} / ${x.rt_max == null ? '∞' : fmt(x.rt_max)}`], ['آخر ظهور', x => ago(x.last_seen_at)],
-          ['الإجراءات', (x, i) => `<div class="acts"><button class="btn sm b-em" data-ac="${i}">تفعيل باقة</button><button class="btn sm" data-dy="${i}">تعديل المدة</button><button class="btn sm b-blue" data-mo="${i}">التفاصيل</button></div>`]], R2, 'لا يوجد مشتركون');
-      ON('[data-ac]', 'click', b => activate(R2[b.dataset.ac])); ON('[data-dy]', 'click', b => days(R2[b.dataset.dy])); ON('[data-mo]', 'click', b => more(R2[b.dataset.mo]));
-    };
-    const activate = async x => { const pl = (await rpc('admin_list_plans').catch(() => [])).filter(p => p.active);
-      modal(`<h3>تفعيل باقة — <span class="ltr">${esc(x.email)}</span></h3><label>الباقة</label><select id="a1">${pl.map(p => `<option value="${esc(p.code)}">${esc(p.name_ar)} — ${fmt(p.months)} شهر — ${money(p.price_sar)}</option>`).join('')}</select><div class="note" style="margin-top:10px">تُفعَّل الباقة المختارة لهذا المشترك وتُسجَّل في سجل المعاملات.</div><div class="mact"><button class="btn b-em" id="as">تفعيل</button><button class="btn" id="ax">إلغاء</button></div>`);
-      $('#ax').onclick = close; $('#as').onclick = () => run(() => rpc('admin_activate_subscription', { p_public_id: x.public_id, p_plan: $('#a1').value }), 'تم التفعيل', () => { close(); load(); }); };
-    const days = x => { modal(`<h3>أيام الاشتراك — <span class="ltr">${esc(x.email)}</span></h3><div class="f2"><div><label>عدد الأيام</label><input id="d1" type="number" value="30"></div><div><label>الطريقة</label><select id="d2"><option value="1">إضافة إلى المدة الحالية</option><option value="0">تعيين من اليوم</option></select></div></div><div class="mact"><button class="btn b-em" id="ds">حفظ</button><button class="btn" id="dx">إلغاء</button></div>`);
-      $('#dx').onclick = close; $('#ds').onclick = () => run(() => rpc('admin_set_subscription_days', { p_public_id: x.public_id, p_days: +$('#d1').value, p_extend: $('#d2').value === '1' }), 'حُفظ', () => { close(); load(); }); };
-    const more = async x => {
-      const [rt, tx] = await Promise.all([rpc('admin_user_routers', { p_public_id: x.public_id }).catch(() => []), rpc('admin_list_transactions', { p_public_id: x.public_id }).catch(() => [])]);
-      const susp = String(x.status).toUpperCase() === 'SUSPENDED';
-      modal(`<h3><span class="ltr">${esc(x.email)}</span> ${ast(x.status)}</h3><div class="kv"><span>المعرّف</span><b>${esc(x.public_id)}</b><span>الجهاز</span><b>${esc(x.device_name || '—')}</b><span>التجربة</span><b>${day(x.trial_started_at)} → ${day(x.trial_ends_at)}</b><span>الاشتراك</span><b>${day(x.subscription_started_at)} → ${day(x.subscription_ends_at)}</b><span>آخر ظهور</span><b>${dt(x.last_seen_at)}</b></div>
-        <div class="acts" style="flex-wrap:wrap;margin-top:12px">${btn('m1', 'تجربة مجانية', 'sm', 'play')}${btn('m2', susp ? 'إلغاء الإيقاف' : 'إيقاف الحساب', susp ? 'b-em sm' : 'b-gold sm', 'pause')}${btn('m3', 'تحرير الجهاز', 'sm', 'key')}${btn('m4', 'حد الراوترات', 'sm', 'router')}${btn('m5', 'كلمة المرور', 'sm', 'key')}${btn('m6', 'حذف المشترك', 'b-red sm', 'trash')}</div>
-        <div class="sec">الراوترات (${fmt((rt || []).length)} / ${x.rt_max == null ? '∞' : fmt(x.rt_max)})</div>${table([['الاسم', r => esc(r.name || '—')], ['العنوان', r => `<span class="ltr">${esc(r.host)}:${r.port}</span>`], ['النفق', r => `<span class="ltr">${esc(r.tunnel_ip || '—')}</span>`], ['NAS', r => `<span class="ltr">${esc(r.nas_ip || '—')}</span>`], ['', r => `<div class="acts"><button class="btn sm" data-rn="${esc(r.id)}">تسمية</button><button class="btn sm b-red" data-rx="${esc(r.id)}">حذف</button></div>`]], rt || [], 'لا راوترات')}
-        <div class="sec">سجل المعاملات</div>${table([['التاريخ', r => dt(r.created_at)], ['العملية', r => esc(r.action)], ['الباقة', r => esc(r.plan || '—')], ['السعر', r => money(r.price_sar)], ['الانتهاء الجديد', r => day(r.new_expiry)]], (tx || []).slice(0, 20), 'لا معاملات')}
-        <div class="mact"><button class="btn" id="mx">إغلاق</button></div>`, true);
-      $('#mx').onclick = close; const back = () => more(x);
-      $('#m1').onclick = () => { modal(`<h3>تجربة مجانية</h3><label>عدد الأيام</label><input id="t1" type="number" value="7"><div class="mact"><button class="btn b-em" id="ts">تطبيق</button><button class="btn" id="tx">رجوع</button></div>`); $('#tx').onclick = back; $('#ts').onclick = () => run(() => rpc('admin_set_trial', { p_public_id: x.public_id, p_days: +$('#t1').value }), 'تم', () => { close(); load(); }); };
-      $('#m2').onclick = async () => { if (await confirmBox(susp ? 'إلغاء الإيقاف' : 'إيقاف الحساب', susp ? 'يعود المشترك لاستخدام التطبيق.' : 'يُمنع المشترك من استخدام التطبيق حتى إلغاء الإيقاف.', 'تأكيد', !susp)) run(() => rpc('admin_set_suspended', { p_public_id: x.public_id, p_suspended: !susp }), 'تم', load); };
-      $('#m3').onclick = async () => { if (await confirmBox('تحرير الجهاز', 'سيتمكن المشترك من الدخول من جهاز آخر.', 'تحرير')) run(() => rpc('admin_release_device', { p_public_id: x.public_id }), 'تم تحرير الجهاز', load); };
-      $('#m4').onclick = () => { modal(`<h3>حد الراوترات</h3><label>الحد الأقصى</label><input id="l1" type="number" value="${x.rt_max ?? ''}"><label>ملاحظة</label><input id="l2"><div class="mact"><button class="btn b-em" id="ls">حفظ</button><button class="btn" id="lx">رجوع</button></div>`); $('#lx').onclick = back; $('#ls').onclick = () => run(() => rpc('admin_set_router_limit', { p_public_id: x.public_id, p_max: +$('#l1').value, p_note: $('#l2').value || null }), 'حُفظ', () => { close(); load(); }); };
-      $('#m5').onclick = () => { modal(`<h3>تغيير كلمة المرور — <span class="ltr">${esc(x.email)}</span></h3><label>كلمة المرور الجديدة (6 أحرف على الأقل)</label><input id="w1" type="password" autocomplete="new-password"><div class="mact"><button class="btn b-em" id="ws">حفظ</button><button class="btn" id="wx">رجوع</button></div>`); $('#wx').onclick = back; $('#ws').onclick = () => { if ($('#w1').value.length < 6) return toast('6 أحرف على الأقل', true); run(() => rpc('admin_set_password', { p_email: x.email, p_password: $('#w1').value }), 'تم تغيير كلمة المرور', close); }; };
-      $('#m6').onclick = async () => { if (await confirmBox('حذف المشترك نهائياً', `يُحذف حساب <b class="ltr">${esc(x.email)}</b> واشتراكه. لا يمكن التراجع.`, 'حذف', true, x.email)) run(() => rpc('admin_delete_user', { p_public_id: x.public_id }), 'حُذف', () => { close(); load(); }); };
-      $$('[data-rn]', $('#mbox')).forEach(b => b.onclick = () => { const r = rt.find(z => z.id === b.dataset.rn); modal(`<h3>تسمية الراوتر</h3><input id="rr" value="${esc(r.name || '')}"><div class="mact"><button class="btn b-em" id="rs">حفظ</button><button class="btn" id="rb">رجوع</button></div>`); $('#rb').onclick = back; $('#rs').onclick = () => run(() => rpc('admin_router_rename', { p_id: r.id, p_name: $('#rr').value }), 'حُفظ', back); });
-      $$('[data-rx]', $('#mbox')).forEach(b => b.onclick = async () => { if (await confirmBox('حذف الراوتر', 'يُحذف الراوتر ونفقه السحابي وتسجيله في الراديوس. كروت هذا الراوتر تتوقف عن الدخول.', 'حذف', true)) run(() => rpc('admin_router_remove', { p_id: b.dataset.rx }), 'حُذف', () => { load(); back(); }); });
-    };
-    B.innerHTML = `<div class="panel"><div class="bar app-subscriptions-search"><input id="apq" placeholder="بحث بالبريد أو المعرّف أو اسم الجهاز…" style="flex:1"><select id="apf"><option value="">كل الحالات</option>${['ACTIVE', 'TRIAL', 'EXPIRED', 'SUSPENDED'].map(k => `<option value="${k}">${AST[k][1]}</option>`).join('')}</select><button class="btn b-em" id="apg">بحث</button></div><div id="apS"></div></div>`;
-    $('#apg').onclick = () => { q = $('#apq').value.trim(); load(); }; $('#apq').onkeydown = e => { if (e.key === 'Enter') { q = e.target.value.trim(); load(); } }; $('#apf').onchange = e => { f = e.target.value; draw(); };
-    await load();
-  } else if (t === 'plans') {
-    const pl = await rpc('admin_list_plans'); if (!alive()) return;
-    B.innerHTML = `<div class="panel"><h3>${I('tag')}باقات التطبيق<span class="r">${btn('apA', 'إضافة باقة', 'b-em sm', 'plus')}</span></h3>${table([['الباقة', p => `<b>${esc(p.name_ar)}</b><div class="ltr" style="color:var(--faint);font-size:12px">${esc(p.code)}</div>`], ['المدة', p => fmt(p.months) + ' شهر' + (p.bonus_days ? ` + ${p.bonus_days} يوم` : '')], ['السعر', p => money(p.price_sar)], ['حد الراوترات', p => p.max_routers == null ? 'غير محدود' : fmt(p.max_routers)], ['المزايا', p => `<span style="font-size:12px;color:var(--dim)">${esc(String(p.features || '').replace(/\n/g, ' • ').slice(0, 80))}</span>`], ['الحالة', p => p.active ? pill('p-g', 'نشطة') : pill('p-r', 'موقوفة')], ['', (p, i) => `<div class="acts"><button class="btn sm" data-e="${i}">تعديل</button><button class="btn sm b-red" data-d="${i}">حذف</button></div>`]], pl)}</div>`;
-    const form = p => { p = p || { months: 1, price_sar: 0, active: true };
-      modal(`<h3>${p.code ? 'تعديل' : 'إضافة'} باقة تطبيق</h3><div class="f2"><div><label>الرمز</label><input id="b1" class="ltr" value="${esc(p.code || '')}" ${p.code ? 'readonly' : ''}></div><div><label>الاسم</label><input id="b2" value="${esc(p.name_ar || '')}"></div><div><label>عدد الأشهر</label><input id="b3" type="number" value="${p.months}"></div><div><label>السعر (ر.س)</label><input id="b4" type="number" value="${p.price_sar}"></div><div><label>حد الراوترات (فارغ = غير محدود)</label><input id="b5" type="number" value="${p.max_routers ?? ''}"></div></div><label>المزايا (سطر لكل ميزة)</label><textarea id="b6" rows="3">${esc(p.features || '')}</textarea>
-       <div class="sw"><span>نشطة</span><input type="checkbox" class="tg" id="b7" ${p.active ? 'checked' : ''}></div><div class="mact"><button class="btn b-em" id="bs">حفظ</button><button class="btn" id="bx">إلغاء</button></div>`, true);
-      $('#bx').onclick = close; $('#bs').onclick = () => run(() => rpc('admin_save_plan_v2', { p_code: $('#b1').value.trim(), p_name: $('#b2').value.trim(), p_months: +$('#b3').value, p_price: +$('#b4').value, p_active: $('#b7').checked, p_max_routers: $('#b5').value === '' ? null : +$('#b5').value, p_features: $('#b6').value || null }), 'حُفظت', () => { close(); route(); }); };
-    $('#apA').onclick = () => form(null); ON('[data-e]', 'click', b => form(pl[b.dataset.e]));
-    ON('[data-d]', 'click', async b => { const p = pl[b.dataset.d]; if (await confirmBox('حذف الباقة', esc(p.name_ar), 'حذف', true)) run(() => rpc('admin_delete_plan', { p_code: p.code }), 'حُذفت'); });
-  } else {
-    const L = await rpc('admin_cloud_tunnels2'); if (!alive()) return;
+  if(t==='subs') return appManagement.subscribers(B,alive);
+  if(t==='plans') return appManagement.plans(B,alive);
+  else {
+    let L = await rpc('admin_cloud_tunnels2'); if (!alive()) return;
+    if(!Array.isArray(L))throw Error('استجابة الأنفاق غير صالحة');
+    let tunnelBusy=false;
     let q = '', filter = 'all', order = 'recent', page = 1;
     const perPage = 50;
     const seen = x => { const n = x.last_seen_at ? Date.parse(x.last_seen_at) : NaN; return Number.isFinite(n) ? n : null; };
@@ -2037,8 +1997,32 @@ R.app = async alive => {
       };
       return matches.sort((a,b)=>cmp(a,b)||compareText(a.router_id,b.router_id));
     };
-    B.innerHTML = `<div class="tiles">${tile('t-blue', 'router', fmt(L.length), 'الأنفاق')}${tile('t-green', 'wifi', fmt(L.filter(x => x.last_seen_at && Date.now() - new Date(x.last_seen_at) < 864e5).length), 'نشطة خلال يوم')}${tile('t-red', 'ban', fmt(L.filter(x => x.blocked).length), 'محظورة')}<div id="mmT" style="cursor:pointer">${tile('t-gold', 'router', fmt(L.filter(x => x.nas_mismatch).length), 'راديوس عبر مسار مختلف', 'اضغط للشرح')}</div></div>
-     <div class="panel"><div class="tunnel-controls"><div class="tunnel-query"><label for="tq">بحث عن نفق</label><input id="tq" type="search" placeholder="البريد أو الراوتر أو IP أو المنفذ…"></div><div><label for="tf">تصفية الأنفاق</label><select id="tf"><option value="all">جميع الأنفاق</option><option value="recent">نشطة خلال 24 ساعة</option><option value="stale">آخر ظهور قبل 24 ساعة أو أكثر</option><option value="never">بدون آخر ظهور مسجّل</option><option value="allowed">مسموح بها</option><option value="blocked">محظورة</option><option value="registered">مسجّلة في الراديوس</option><option value="unregistered">غير مسجّلة في الراديوس</option><option value="mismatch">راديوس عبر مسار مختلف</option><option value="radius-online">لديها جلسات راديوس متصلة</option></select></div><div><label for="tsort">ترتيب حسب</label><select id="tsort"><option value="recent">آخر ظهور — الأحدث أولاً</option><option value="oldest">آخر ظهور — الأقدم أولاً</option><option value="email">البريد الإلكتروني</option><option value="router">اسم الراوتر</option><option value="ip">عنوان النفق — تصاعدي</option><option value="port">منفذ API — تصاعدي</option><option value="online">عدد متصلي الراديوس — الأعلى أولاً</option></select></div><div class="tunnel-reset"><button type="button" class="btn" id="treset">إعادة ضبط</button></div></div><div id="tcount" class="tunnel-count" role="status" aria-live="polite"></div><div id="tt"></div><div class="pager tunnel-pager"><button type="button" class="btn sm" id="tprev">السابق</button><span id="tpage"></span><button type="button" class="btn sm" id="tnext">التالي</button></div></div>`;
+    B.innerHTML = `<div id="tstats" class="tiles"></div>
+     <div class="panel"><div class="tunnel-controls"><div class="tunnel-query"><label for="tq">بحث عن نفق</label><input id="tq" type="search" placeholder="البريد أو الراوتر أو IP أو المنفذ…"></div><div><label for="tf">تصفية الأنفاق</label><select id="tf"><option value="all">جميع الأنفاق</option><option value="recent">نشطة خلال 24 ساعة</option><option value="stale">آخر ظهور قبل 24 ساعة أو أكثر</option><option value="never">بدون آخر ظهور مسجّل</option><option value="allowed">مسموح بها</option><option value="blocked">محظورة</option><option value="registered">مسجّلة في الراديوس</option><option value="unregistered">غير مسجّلة في الراديوس</option><option value="mismatch">راديوس عبر مسار مختلف</option><option value="radius-online">لديها جلسات راديوس متصلة</option></select></div><div><label for="tsort">ترتيب حسب</label><select id="tsort"><option value="recent">آخر ظهور — الأحدث أولاً</option><option value="oldest">آخر ظهور — الأقدم أولاً</option><option value="email">البريد الإلكتروني</option><option value="router">اسم الراوتر</option><option value="ip">عنوان النفق — تصاعدي</option><option value="port">منفذ API — تصاعدي</option><option value="online">عدد متصلي الراديوس — الأعلى أولاً</option></select></div><div class="tunnel-reset"><button type="button" class="btn" id="treset">إعادة ضبط</button><button type="button" class="btn" id="trefresh">تحديث</button></div></div><div id="tcount" class="tunnel-count" role="status" aria-live="polite"></div><div id="tt"></div><div class="pager tunnel-pager"><button type="button" class="btn sm" id="tprev">السابق</button><span id="tpage"></span><button type="button" class="btn sm" id="tnext">التالي</button></div></div>`;
+    async function refreshTunnels(){
+      if(!alive()||!S)return;
+      const next=await rpc('admin_cloud_tunnels2');
+      if(!Array.isArray(next))throw Error('استجابة الأنفاق غير صالحة');
+      if(!alive()||!S)return;
+      L=next;drawStats();draw();
+    }
+    async function runTunnel(fn,message,check){
+      if(tunnelBusy||!alive()||!S)return;
+      tunnelBusy=true;const refresh=$('#trefresh',B);if(refresh)refresh.disabled=true;
+      const save=$('#rs');if(save)save.disabled=true;
+      try{
+        const r=await fn();
+        if(r===false||r==null||r.ok===false||(check&&!check(r)))throw Error('لم يؤكد الخادم نجاح العملية');
+        if(!alive()||!S)return;
+        close();toast(message);
+        try{await refreshTunnels()}catch(e){toast('تمت العملية، وتعذر تحديث القائمة: '+e.message,true)}
+      }catch(e){if(alive()&&S)toast(e.message,true)}
+      finally{tunnelBusy=false;if(refresh)refresh.disabled=false;if(save)save.disabled=false}
+    }
+    const drawStats=()=>{
+      $('#tstats',B).innerHTML=`${tile('t-blue','router',fmt(L.length),'الأنفاق')}${tile('t-green','wifi',fmt(L.filter(x=>recent(x,Date.now())).length),'نشطة خلال يوم')}${tile('t-red','ban',fmt(L.filter(x=>x.blocked).length),'محظورة')}<div id="mmT" style="cursor:pointer">${tile('t-gold','router',fmt(L.filter(x=>x.nas_mismatch).length),'راديوس عبر مسار مختلف','اضغط للشرح')}</div>`;
+      $('#mmT',B).onclick=()=>mmInfo(null);
+    };
     const draw = () => {
       const filtered = filterAndSort(L,q,filter,order);
       const pages = Math.max(1,Math.ceil(filtered.length/perPage));
@@ -2049,23 +2033,23 @@ R.app = async alive => {
       $('#tprev').disabled = page<=1; $('#tnext').disabled = page>=pages;
       $('#tt').innerHTML = table([['المشترك', x => `<span class="ltr">${esc(x.email)}</span><div>${ast(x.sub_status)}</div>`], ['الراوتر', x => esc(x.router_name || '—')], ['النفق', x => `<span class="ltr">${esc(x.tunnel_ip)}</span>`], ['المنافذ API/Winbox/Web', x => `<span class="ltr" style="font-size:12px">${esc(x.public_host)} ${x.api_port}/${x.winbox_port}/${x.web_port}</span>`], ['الراديوس', x => x.nas_ip ? `<span class="ltr">${esc(x.nas_ip)}</span> • ${fmt(x.rad_online)} متصل${x.nas_mismatch ? `<div>${x.rad_online > 0 ? pill('p-b', 'مسار مباشر — يعمل') : `<button class="btn sm b-gold" data-mm="${esc(x.router_id)}">تحقق</button>`}</div>` : ''}` : pill('p-x', 'غير مسجّل')], ['آخر ظهور', x => ago(x.last_seen_at)], ['الحالة', x => x.blocked ? pill('p-r', 'محظور') : pill('p-g', 'مسموح')],
         ['', (x, i) => `<div class="acts"><button class="btn sm" data-rn="${i}">تعديل</button><button class="btn sm ${x.blocked ? 'b-em' : 'b-gold'}" data-bl="${i}">${x.blocked ? 'رفع الحظر' : 'حظر'}</button><button class="btn sm b-red" data-rx="${i}">حذف</button></div>`]], R2, 'لا توجد أنفاق مطابقة');
-      ON('[data-rn]', 'click', b => { const x = R2[b.dataset.rn]; modal(`<h3>تعديل الراوتر</h3><div class="kv"><span>المشترك</span><b>${esc(x.email)}</b><span>النفق</span><b>${esc(x.tunnel_ip)}</b><span>عنوان الراوتر</span><b>${esc(x.router_host || '—')}:${esc(x.router_port || '')}</b></div><label>اسم الراوتر</label><input id="rr" value="${esc(x.router_name || '')}"><div class="mact"><button class="btn b-em" id="rs">حفظ</button><button class="btn" id="rb">إلغاء</button></div>`); $('#rb').onclick = close; $('#rs').onclick = () => run(() => rpc('admin_router_rename', { p_id: x.router_id, p_name: $('#rr').value.trim() }), 'حُفظ', () => { close(); route(); }); });
-      ON('[data-rx]', 'click', async b => { const x = R2[b.dataset.rx]; if (await confirmBox('حذف الراوتر ونفقه', `«${esc(x.router_name || '')}» — ${esc(x.email)}<br>يُحذف الراوتر ونفقه السحابي (${esc(x.tunnel_ip)}) وتسجيله في الراديوس. كروت هذا الراوتر تتوقف عن الدخول، والمتصلون لا يُفصلون.`, 'حذف', true, x.router_name || 'حذف')) run(() => rpc('admin_router_remove', { p_id: x.router_id }), 'حُذف'); });
+      ON('[data-rn]', 'click', b => { if(tunnelBusy)return; const x = R2[b.dataset.rn]; modal(`<h3>تعديل الراوتر</h3><div class="kv"><span>المشترك</span><b>${esc(x.email)}</b><span>النفق</span><b>${esc(x.tunnel_ip)}</b><span>عنوان الراوتر</span><b>${esc(x.router_host || '—')}:${esc(x.router_port || '')}</b></div><label>اسم الراوتر</label><input id="rr" value="${esc(x.router_name || '')}"><div class="mact"><button class="btn b-em" id="rs">حفظ</button><button class="btn" id="rb">إلغاء</button></div>`); $('#rb').onclick = close; $('#rs').onclick = () => { const name=$('#rr').value.trim();if(!name||name.length>80)return toast('اسم الراوتر مطلوب (80 حرفًا كحد أقصى)',true);runTunnel(()=>rpc('admin_router_rename',{p_id:x.router_id,p_name:name}),'حُفظ',r=>r===true); }; });
+      ON('[data-rx]', 'click', async b => { if(tunnelBusy)return; const x = R2[b.dataset.rx]; if (await confirmBox('حذف الراوتر ونفقه', `«${esc(x.router_name || '')}» — ${esc(x.email)}<br>يُحذف الراوتر ونفقه السحابي (${esc(x.tunnel_ip)}) وتسجيله في الراديوس. كروت هذا الراوتر تتوقف عن الدخول، والمتصلون لا يُفصلون.`, 'حذف', true, x.router_name || x.router_id)) runTunnel(() => rpc('admin_router_remove', { p_id: x.router_id }), 'حُذف',r=>r===true); });
       ON('[data-mm]', 'click', b => mmInfo(L.find(z => z.router_id === b.dataset.mm)));
-      ON('[data-bl]', 'click', async b => { const x = R2[b.dataset.bl]; if (await confirmBox(x.blocked ? 'رفع الحظر' : 'حظر الوصول السحابي', `${esc(x.email)} — ${x.blocked ? 'يعود الوصول السحابي لراوتراته.' : 'يُمنع الوصول السحابي لكل راوترات هذا المشترك.'}`, 'تأكيد', !x.blocked)) run(() => rpc('admin_cloud_set_blocked', { p_user: x.user_id, p_blocked: !x.blocked, p_note: null }), 'تم'); }); };
+      ON('[data-bl]', 'click', async b => { if(tunnelBusy)return; const x = R2[b.dataset.bl]; if (await confirmBox(x.blocked ? 'رفع الحظر' : 'حظر الوصول السحابي', `${esc(x.email)} — ${x.blocked ? 'يعود الوصول السحابي لراوتراته.' : 'يُمنع الوصول السحابي لكل راوترات هذا المشترك.'}`, 'تأكيد', !x.blocked)) runTunnel(() => rpc('admin_cloud_set_blocked', { p_user: x.user_id, p_blocked: !x.blocked, p_note: null }), 'تم',r=>r.user_id===x.user_id&&r.blocked===!x.blocked); }); };
     const mmInfo = x => { const M = x ? [x] : L.filter(z => z.nas_mismatch);
       modal(`<h3>ما معنى «راديوس عبر مسار مختلف»؟</h3><div class="note">لكل راوتر عنوانان: <b>عنوان النفق السحابي</b> (10.99.2.x) لإدارة الراوتر من التطبيق، و<b>عنوان NAS</b> المسجّل في الراديوس. إذا كان الراوتر يتصل بخادم الراديوس بنفق مباشر (shamel-rad، عناوين 10.99.1.x) فسيختلف العنوانان، <b>وهذا سليم</b>.</div>
        <div class="note warn">المشكلة الحقيقية فقط إذا كان الراوتر لا يرسل طلبات الراديوس من عنوان NAS المسجّل: عندها لا يدخل أحد ولا تظهر جلسات. الحل: من «الراوترات (NAS)» عدّل عنوان NAS إلى العنوان الذي يرسل منه الراوتر فعلاً، أو أعد إعداد الراديوس من التطبيق على الراوتر.</div>
        ${table([['المشترك', z => `<span class="ltr">${esc(z.email)}</span>`], ['الراوتر', z => esc(z.router_name || '')], ['عنوان النفق', z => `<span class="ltr">${esc(z.tunnel_ip)}</span>`], ['عنوان NAS', z => `<span class="ltr">${esc(z.nas_ip)}</span>`], ['متصلون عبر الراديوس', z => fmt(z.rad_online)], ['الحكم', z => z.rad_online > 0 ? pill('p-g', 'سليم — مسار مباشر يعمل') : pill('p-y', 'لا جلسات الآن — راجع الراوتر')]], M)}
        <div class="mact"><a class="btn b-blue" href="#/nas">فتح الراوترات (NAS)</a><button class="btn" id="mmx">إغلاق</button></div>`, true); $('#mmx').onclick = close; $$('#mbox a').forEach(a => a.onclick = close); };
-    $('#mmT').onclick = () => mmInfo(null);
+    $('#trefresh').onclick=async()=>{if(tunnelBusy)return;tunnelBusy=true;const b=$('#trefresh');b.disabled=true;try{await refreshTunnels()}catch(e){if(alive())toast(e.message,true)}finally{tunnelBusy=false;b.disabled=false}};
     $('#tq').oninput = e => { q = e.target.value.trim().toLowerCase(); page=1; draw(); };
     $('#tf').onchange = e => { filter=e.target.value; page=1; draw(); };
     $('#tsort').onchange = e => { order=e.target.value; page=1; draw(); };
     $('#treset').onclick = () => { q=''; filter='all'; order='recent'; page=1; $('#tq').value=''; $('#tf').value=filter; $('#tsort').value=order; draw(); };
     $('#tprev').onclick = () => { page--; draw(); };
     $('#tnext').onclick = () => { page++; draw(); };
-    draw();
+    drawStats();draw();
   }
 };
 
