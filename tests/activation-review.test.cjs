@@ -19,7 +19,7 @@ test('review snapshot rejects changed or already decided requests',()=>{
  assert.equal(isPending({...row,status:'approved'},row),false);
  assert.equal(isPending({...row,requested_at:'t2'},row),false);
 });
-function fixture({isSuper=true,change=false,fail=false}={}){
+function fixture({isSuper=true,change=false,fail=false,loseAck=false,holdDecision=null}={}){
  let pending={owner:'net-one',requested_at:'2026-12-20T00:00:00Z',network:'network',email:'fixture@example.invalid',status:'pending'};
  const nodes=new Map(),buttons=[],calls=[],messages=[];
  function node(id){
@@ -35,7 +35,7 @@ function fixture({isSuper=true,change=false,fail=false}={}){
     if(change&&calls.filter(x=>x[0]===name).length===2)return [];
     return !args.p_status||pending.status===args.p_status?[pending]:[];
    }
-   if(name==='radius_access_decide'){if(fail)return 0;const decided_at='2026-12-20T01:00:00Z';pending={...pending,status:args.p_status,decided_at,expires_at:args.p_days?new Date(Date.parse(decided_at)+args.p_days*86400000).toISOString():null};return 1;}
+   if(name==='radius_access_decide'){if(holdDecision)await holdDecision;if(fail)return 0;const decided_at='2026-12-20T01:00:00Z';pending={...pending,status:args.p_status,decided_at,expires_at:args.p_days?new Date(Date.parse(decided_at)+args.p_days*86400000).toISOString():null};if(loseAck)throw Error("timeout");return 1;}
    throw Error(name);
  },esc:v=>String(v??''),fmt:String,dt:String,hero:()=>'',table:()=>'',btn:()=>'',pill:(_c,t)=>t,$:selector=>node(selector.slice(1)),toast:(message,bad)=>messages.push([message,bad]),isSuper:()=>isSuper,signedIn:()=>true};
  vm.runInNewContext(source,{window,Date,Number,Math});
@@ -65,4 +65,25 @@ test('reject sends reason and no approval duration',async()=>{
  await f.node('raReviewForm').onsubmit({preventDefault(){}});
  const mutation=f.calls.find(([n])=>n==='radius_access_decide');
  assert.equal(mutation[1].p_status,'rejected');assert.equal(mutation[1].p_reason,'البيانات غير مكتملة');assert.equal(mutation[1].p_days,null);
+});
+
+test('lost approval acknowledgement refreshes status without replaying the write',async()=>{
+ const f=fixture({loseAck:true});await f.R.activations(()=>true);f.button.onclick();
+ await f.node('raReviewForm').onsubmit({preventDefault(){}});
+ assert.equal(f.calls.filter(([name])=>name==='radius_access_decide').length,1);
+ assert.equal(f.status,'approved');
+ assert.match(f.messages[0][0],/تعذر تأكيد القرار/);
+ assert.equal(f.calls.at(-1)[0],'radius_access_list');
+});
+test('opening the review route again cannot send a second decision from this tab',async()=>{
+ let release;
+ const holdDecision=new Promise(resolve=>{release=resolve;});
+ const f=fixture({holdDecision});await f.R.activations(()=>true);f.button.onclick();
+ const submit=f.node('raReviewForm').onsubmit;
+ const first=submit({preventDefault(){}});
+ await new Promise(resolve=>setImmediate(resolve));
+ await f.R.activations(()=>true);f.button.onclick();
+ await f.node('raReviewForm').onsubmit({preventDefault(){}});
+ assert.equal(f.calls.filter(([name])=>name==='radius_access_decide').length,1);
+ release();await first;
 });
