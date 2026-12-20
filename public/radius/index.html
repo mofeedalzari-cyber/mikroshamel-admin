@@ -891,8 +891,8 @@ html[data-theme="dark"] a.btn.disabled {
 }
 
 </style>
-<link rel="stylesheet" href="/radius/theme-pro.css?v=conflict-details4">
-<script src="/radius/ar-display.js" defer></script>
+<link rel="stylesheet" href="/radius/theme-pro.css?v=4600">
+<script src="/radius/ar-display.js?v=4600" defer></script>
 <script>
 (function(){try{var t=localStorage.getItem('ms_theme')||'dark';document.documentElement.setAttribute('data-theme',t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=t==='light'?'#f4f7fb':'#071226';}catch(e){document.documentElement.setAttribute('data-theme','dark');}})();
 </script>
@@ -953,18 +953,19 @@ html[data-theme="dark"] a.btn.disabled {
 <div id="toast" class="hide"></div>
 <button id="pwaInstall" class="hide" type="button" aria-label="تثبيت تطبيق MikroShamel RADIUS">⬇️ تثبيت التطبيق</button>
 <script>window.MS_CONFIG={"url": "https://yvykqdaqfbzzvouytfop.supabase.co", "anonKey": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inl2eWtxZGFxZmJ6enZvdXl0Zm9wIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAzMzg2NzUsImV4cCI6MjEwNTkxNDY3NX0.wsLvEDIAX5FRQtmS9dySPP0ieGWsFJh8VhwCdaXdURY"};</script>
-<script src="/radius/operations-core.js"></script>
-<script src="/radius/operations.js"></script>
-<script src="/radius/activation-review.js?v=20261220-activation1"></script>
-<script src="/radius/subscription-management.js?v=20261220-filters1"></script>
-<script src="/radius/app-subscriptions.js?v=20261220-appsubs1"></script>
+<script src="/radius/transport.js?v=4600"></script>
+<script src="/radius/operations-core.js?v=4600"></script>
+<script src="/radius/operations.js?v=4600"></script>
+<script src="/radius/activation-review.js?v=4600"></script>
+<script src="/radius/subscription-management.js?v=4600"></script>
+<script src="/radius/app-subscriptions.js?v=4600"></script>
 <style>#appStats button.tile{font:inherit;text-align:start;cursor:pointer;width:100%;min-width:0}#appStats button.tile[aria-pressed="true"]{outline:2px solid var(--tx);outline-offset:-3px}#appStats button.tile:focus-visible{outline:3px solid var(--tx);outline-offset:-4px}#appPager{margin-top:8px}.app-subscriptions-search{flex-wrap:wrap}</style>
 <style>#rsubStats button.tile{font:inherit;text-align:start;cursor:pointer;width:100%;min-width:0}#rsubStats button.tile[aria-pressed="true"]{outline:2px solid var(--tx);outline-offset:-3px}#rsubStats button.tile:focus-visible{outline:3px solid var(--tx);outline-offset:-4px}.rsub-filters{flex-wrap:wrap}.rsub-filters input{min-width:130px}#rsubPager{margin-top:8px}</style>
-<script src="/radius/network-shares.js?v=owner-release2"></script>
+<script src="/radius/network-shares.js?v=4600"></script>
 <script>
 (function () {
 'use strict';
-const C = window.MS_CONFIG, SB = C.url, KEY = C.anonKey, SK = 'ms_session', VER = 'v4.59.3-central-radius';
+const C = window.MS_CONFIG, SB = C.url, KEY = C.anonKey, SK = 'ms_session', VER = 'v4.60.0-central-radius';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 function setTheme(theme){
   const t=theme==='light'?'light':'dark';
@@ -988,33 +989,42 @@ const secs = s => s == null ? '—' : s < 90 ? `${s} ث` : s < 5400 ? `${Math.ro
 const money = n => n == null ? '—' : fmt(Math.round(n)) + ' ر.س';
 
 // ───── API
-let S = null;
+let S = null, sessionEpoch=0, refreshEntry=null;
+const T=window.RadiusTransport;
 const loadS = () => { try { S = JSON.parse(sessionStorage.getItem(SK) || 'null'); } catch (e) { S = null; } };
 const saveS = j => { S = { at: j.access_token, rt: j.refresh_token, email: (j.user && j.user.email) || (S && S.email), exp: Date.now() + (j.expires_in || 3600) * 1000 }; sessionStorage.setItem(SK, JSON.stringify(S)); };
-async function auth(body, grant) {
-  const r = await fetch(SB + '/auth/v1/token?grant_type=' + grant, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error_description || j.msg || 'فشل تسجيل الدخول'); saveS(j);
+async function auth(body, grant, epoch=sessionEpoch) {
+  const r=await T.request(SB+'/auth/v1/token?grant_type='+grant,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify(body)},20000);
+  if(epoch!==sessionEpoch)throw new Error('تغيرت الجلسة');
+  const j=r.data||{};
+  if(!r.ok){const e=new Error(j.error_description||j.msg||j.message||'فشل تسجيل الدخول');e.status=r.status;throw e;}
+  if(!j.access_token||!j.refresh_token)throw new Error('استجابة تسجيل الدخول غير صالحة');
+  saveS(j);
 }
-const refresh = () => auth({ refresh_token: S.rt }, 'refresh_token').catch(e => { logout(); throw new Error('انتهت الجلسة، سجّل الدخول مجدداً'); });
-async function req(path, opt = {}, retry = true) {
-  loadS(); if (!S) throw new Error('سجّل الدخول أولاً');
-  if (S.exp - Date.now() < 30000 && retry) await refresh();
-  const r = await fetch(SB + path, { ...opt, headers: { apikey: KEY, Authorization: 'Bearer ' + S.at, 'Content-Type': 'application/json', ...(opt.headers || {}) } });
-  if (r.status === 401 && retry) { await refresh(); return req(path, opt, false); }
-  const t = await r.text(); let j = null; try { j = t ? JSON.parse(t) : null; } catch (e) { }
-  if (!r.ok) { const m = (j && (j.message || j.hint)) || 'خطأ في الخادم'; throw new Error(/central administrator only|admins only|permission denied|forbidden/i.test(m) ? 'غير مصرّح: هذه العملية للمدير المركزي فقط' : m); }
-  if (j && typeof j === 'object' && !Array.isArray(j) && j.ok === false) throw new Error(j.message || j.error || j.reason || 'رُفضت العملية');
+function refresh(){
+  if(!S?.rt)return Promise.reject(new Error('سجّل الدخول أولاً'));
+  const epoch=sessionEpoch;
+  if(refreshEntry?.epoch===epoch)return refreshEntry.promise;
+  const entry={epoch,promise:null};
+  entry.promise=auth({refresh_token:S.rt},'refresh_token',epoch).catch(e=>{
+    if(epoch===sessionEpoch&&[400,401,403].includes(e.status)){logout();throw new Error('انتهت الجلسة، سجّل الدخول مجدداً');}throw e;
+  }).finally(()=>{if(refreshEntry===entry)refreshEntry=null;});
+  refreshEntry=entry;return entry.promise;
+}
+async function req(path,opt={},retry=true,epoch=sessionEpoch){
+  if(!S||epoch!==sessionEpoch)throw new Error('سجّل الدخول أولاً');
+  if(S.exp-Date.now()<60000&&retry)await refresh();
+  if(epoch!==sessionEpoch||!S)throw new Error('تغيرت الجلسة');
+  const at=S.at;
+  const r=await T.request(SB+path,{...opt,headers:{apikey:KEY,Authorization:'Bearer '+at,'Content-Type':'application/json',...(opt.headers||{})}},T.isRead(path,opt.method)?20000:0);
+  if(epoch!==sessionEpoch||!S)throw new Error('تغيرت الجلسة');
+  if(r.status===401&&retry){if(S.at===at)await refresh();return req(path,opt,false,epoch);}
+  const j=r.data;
+  if(!r.ok){const m=(j&&(j.message||j.hint))||('خطأ في الخادم '+r.status);throw new Error(/central administrator only|admins only|permission denied|forbidden/i.test(m)?'غير مصرّح: هذه العملية للمدير المركزي فقط':m);}
+  if(j&&typeof j==='object'&&!Array.isArray(j)&&j.ok===false)throw new Error(j.message||j.error||j.reason||'رُفضت العملية');
   return j;
 }
 const rpc = (n, a = {}) => req('/rest/v1/rpc/' + n, { method: 'POST', body: JSON.stringify(a) });
-// العدد الفعلي لجلسات RADIUS النشطة عبر جميع الشبكات وأجهزة NAS.
-// p_stale=false يستبعد الجلسات المعلّقة/القديمة التي تعرض منفصلة في صفحة المراقبة.
-async function getCentralRadiusOnlineCount(){
-  const rows = await rpc('radius_super_sessions', { p_q: null, p_stale: false });
-  if (!Array.isArray(rows)) throw new Error('صيغة استجابة جلسات RADIUS غير صحيحة');
-  return rows.length;
-}
-
 const rest = p => req('/rest/v1/' + p, { method: 'GET' });
 
 // ───── UI helpers
@@ -1029,7 +1039,14 @@ function confirmBox(title, body, ok = 'تأكيد', danger = false, typed = null
     $('#cfOk').onclick = () => { close(); res(true); }; $('#cfNo').onclick = () => { close(); res(false); };
   });
 }
-async function run(fn, okMsg, after) { try { const r = await fn(); okMsg && toast(okMsg); after ? after(r) : route(); return r; } catch (e) { toast(e.message, true); } }
+let actionBusy=false;
+async function run(fn,okMsg,after){
+  if(actionBusy){toast('توجد عملية قيد التنفيذ');return;}
+  const epoch=sessionEpoch,routeToken=tok;actionBusy=true;
+  try{const r=await fn();if(epoch!==sessionEpoch)return;if(r===false)throw new Error('لم تنجح العملية');if(okMsg)toast(okMsg);if(routeToken===tok)await(after?after(r):route());return r;}
+  catch(e){if(epoch===sessionEpoch)toast(e.message,true);}
+  finally{if(epoch===sessionEpoch)actionBusy=false;}
+}
 const pill = (c, t) => `<span class="pill ${c}">${esc(t)}</span>`;
 const table = (cols, rows, empty = 'لا توجد بيانات') => {
   if (!rows || !rows.length) return `<div class="tw"><div class="empty">${esc(empty)}</div></div>`;
@@ -1096,12 +1113,16 @@ function nav() {
   $('#side').innerHTML = '<div class="hd">👑 الإدارة المركزية</div>' + links + '<div class="ver"><span>الإصدار</span><b>' + VER + '</b></div>';
 }
 async function route() {
-  const parts = (location.hash.replace(/^#\//, '') || 'dash').split('/'), k = parts[0], pg = R[k] ? k : 'dash'; R.arg = parts[1] || null;
-  if ((pg === 'cards' || pg === 'ip' || pg === 'shares' || pg === 'activations') && (!ME || ME.role !== 'super_admin')) { location.hash = '#/dash'; return; }
+  if(!S||!ME)return;
+  const parts = (location.hash.replace(/^#\//, '') || 'dash').split('/'), k = parts[0], pg = typeof R[k]==='function' && Object.hasOwn(R,k) ? k : 'dash'; R.arg = parts[1] || null;
+  if ((PAGES.some(p=>p[0]===pg&&p[3]==='super_admin')) && (!ME || ME.role !== 'super_admin')) { location.hash = '#/dash'; return; }
   $$('#side a').forEach(a => { const active = a.dataset.k === (pg === 'net' ? 'nets' : pg); a.classList.toggle('on',active); if(active) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current'); }); document.body.classList.remove('nav');
-  const my = ++tok; V = $('#view'); V.innerHTML = '<div class="tiles"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>';
-  try { await R[pg](() => my === tok); } catch (e) { if (my === tok) V.innerHTML = `<div class="note bad">تعذر التحميل: ${esc(e.message)} <button class="btn sm" id="rt">إعادة المحاولة</button></div>`; const b = $('#rt'); b && (b.onclick = route); }
-  window.scrollTo(0, 0);
+  const my=++tok;V=$('#view');V.innerHTML='<div class="note" role="status" aria-live="polite">جاري تحميل البيانات…</div>';
+  const alive=()=>my===tok&&!!S&&!!ME;
+  let slow=setTimeout(()=>{if(alive()&&V.firstElementChild?.getAttribute('role')==='status')V.innerHTML='<div class="note warn">استغرق التحميل وقتاً أطول من المعتاد. <button class="btn sm" id="rt">إعادة المحاولة</button></div>', $('#rt').onclick=route;},22000);
+  try{await R[pg](alive);}catch(e){if(alive()){V.innerHTML=`<div class="note bad" role="alert">تعذر التحميل: ${esc(e.message)} <button class="btn sm" id="rt">إعادة المحاولة</button></div>`;$('#rt').onclick=route;}}
+  finally{clearTimeout(slow);}
+  if(alive())window.scrollTo(0,0);
 }
 const R = {};
 const operations = window.registerRadiusOperations({R,view:()=>V,rpc,esc,fmt,bytes,dt,ago,secs,hero,table,btn,pill,$,toast,run,confirmBox});
@@ -1111,7 +1132,7 @@ window.registerRadiusActivationReview({R,view:()=>V,rpc,esc,fmt,dt,hero,table,bt
 
 // ═════ 1) لوحة المعلومات
 R.dash = async alive => {
-  const [o, live, d, a, lg, radiusOnline] = await Promise.all([rpc('cc_overview'), rpc('rsub_live_dashboard_stats').catch(() => ({})), rpc('radius_super_dash').catch(() => ({})), rpc('rsub_audit_list', { p_limit: 6 }).catch(() => []), rpc('cc_logs').catch(() => ({})), getCentralRadiusOnlineCount().catch(err => { console.warn('تعذر جلب عدد جلسات RADIUS الفعلية:', err); return null; })]);
+  const [o, live, d, a, lg] = await Promise.all([rpc('cc_overview'), rpc('rsub_live_dashboard_stats').catch(() => ({})), rpc('radius_super_dash').catch(() => ({})), rpc('rsub_audit_list', { p_limit: 6 }).catch(() => []), rpc('cc_logs').catch(() => ({}))]);
   if (!alive()) return;
   const n = o.networks || {}, au = o.auth || {}, db = o.db || {}, pc = db.limit ? db.bytes * 100 / db.limit : 0;
   const nodes = (o.servers && o.servers.length ? o.servers.map(s => ({ name: s.name, role: s.role, ip: s.public_ip, at: s.status_at, age: s.age, info: s.info || {} })) : (o.nodes || []).map(x => ({ name: x.id, role: x.id === 'main' ? 'primary' : 'backup', at: x.at, age: x.age, info: x.info || {} })));
@@ -1119,7 +1140,7 @@ R.dash = async alive => {
   V.innerHTML = `<div class="tiles">
     ${tile('t-blue', 'srv', `${nodes.filter(x => x.age != null && x.age < 180).length}/${nodes.length}`, 'خوادم FreeRADIUS', 'الأساسي + الاحتياطي')}
     ${tile('t-violet', 'net', fmt(n.total), 'الشبكات المسجلة', `نشطة ${fmt(n.approved)} • موقوفة ${fmt(n.suspended)}`)}
-    ${tile('t-cyan', 'users', fmt(radiusOnline == null ? o.online : radiusOnline), 'المتصلون الآن', radiusOnline == null ? 'تعذر تحديث جلسات RADIUS' : 'كل الشبكات والراوترات')}
+    ${tile('t-cyan', 'users', fmt(o.online), 'المتصلون الآن', 'كل الشبكات والراوترات')}
     ${tile('t-green', 'check', fmt(au.ok_24h), 'مصادقة ناجحة', `آخر ساعة ${fmt(au.ok_1h)}`)}
     ${tile('t-red', 'x', fmt(au.bad_24h), 'مصادقة مرفوضة', `آخر ساعة ${fmt(au.bad_1h)}`)}
     ${tile('t-gold', 'db', bytes(db.bytes), 'حجم قاعدة البيانات', `${pc.toFixed(1)}% من ${bytes(db.limit)}`)}</div>
@@ -1553,25 +1574,26 @@ const RN = { super_admin: 'مدير النظام الأعلى', subscriptions_st
 
 // ═════ 5) NAS
 R.nas = async alive => {
-  const [list, conf, ov, networkList] = await Promise.all([rpc('cc_nas'), rpc('radius_nas_conflicts').catch(() => null), rpc('radius_super_ov').catch(() => ({})), rpc('cc_networks').catch(() => [])]);
-  if (!alive()) return;
-  const today = Object.fromEntries((ov.nas || []).map(x => [x.id, x]));
+  const list=await rpc('cc_nas_dashboard_v1');
+  if(!alive())return;
+  if(!Array.isArray(list))throw new Error('بيانات الراوترات غير صالحة');
+  const conflicts=new Set(list.filter(x=>x.dup).map(x=>x.nas_ip)).size+list.filter(x=>x.tunnel?.mismatch).length;
   let q = '', net = '', st = '';
   const nets = [...new Set(list.map(x => x.network))].sort();
   V.innerHTML = hero('إدارة الراوترات (NAS)', 'كل أجهزة MikroTik المرتبطة بخوادم FreeRADIUS عبر كل الشبكات', 'router', btn('nAdd', 'إضافة عنوان مصادقة', 'b-em', 'plus')) +
    `<div class="tiles">${tile('t-green', 'wifi', fmt(list.filter(x => x.online > 0).length), 'متصل الآن')}${tile('t-blue', 'router', fmt(list.length), 'إجمالي الراوترات')}${tile('t-red', 'pause', fmt(list.filter(x => x.paused).length), 'موقوف')}
-    ${tile('t-gold', 'clock', fmt(list.filter(x => !x.last_auth || Date.now() - new Date(x.last_auth) > 864e5).length), 'بلا دخول منذ يوم')}${tile('t-violet', 'ban', fmt(conf ? (conf.shared_ip || []).length + (conf.tunnel_mismatch || []).length : 0), 'تعارضات')}</div>
+    ${tile('t-gold', 'clock', fmt(list.filter(x => !x.last_auth || Date.now() - new Date(x.last_auth) > 864e5).length), 'بلا دخول منذ يوم')}${tile('t-violet', 'ban', fmt(conflicts), 'تعارضات')}</div>
    <div class="panel"><div class="bar"><input id="xq" placeholder="بحث باسم الراوتر أو IP…" style="flex:1"><select id="xn"><option value="">كل الشبكات</option>${nets.map(n => `<option>${esc(n)}</option>`).join('')}</select><select id="xs"><option value="">كل الحالات</option><option value="on">متصل</option><option value="paused">موقوف</option><option value="dup">تعارض</option></select></div><div id="xt"></div></div>`;
   const draw = () => {
     const L = list.filter(x => (!q || (x.name + ' ' + x.nas_ip).toLowerCase().includes(q)) && (!net || x.network === net) && (!st || (st === 'on' ? x.online > 0 : st === 'paused' ? x.paused : (x.dup || (x.tunnel && x.tunnel.mismatch)))));
      $('#xt').innerHTML = table([['NAS / الراوتر', x => `<b>${esc(x.name)}</b>${x.dup ? ' ' + pill('p-r', 'عنوان مكرر') : ''}${x.tunnel && x.tunnel.mismatch ? ' ' + pill('p-r', 'نفق حساب آخر') : ''}`], ['الشبكة', x => esc(x.network)], ['عنوان IP', x => `<span class="ltr">${esc(x.nas_ip)}</span>`], ['منفذ CoA', x => `<span class="ltr">${fmt(x.coa_port || 1700)}</span>`], ['الاتصال', x => x.tunnel ? pill('p-b', 'CHR ' + (x.tunnel.server || '')) : pill('p-v', 'مباشر')],
-      ['المتصلون', x => fmt(x.online)], ['دخول اليوم ✓/✗', x => { const t = today[x.id]; return t ? `${fmt(t.ok_today)} / <span style="color:#ff8a9a">${fmt(t.bad_today)}</span>` : '—'; }], ['آخر دخول', x => ago(x.last_auth)], ['الحالة', x => x.paused ? pill('p-y', 'موقوف') : x.online > 0 ? pill('p-g', 'متصل') : pill('p-x', 'لا جلسات')],
+      ['المتصلون', x => fmt(x.online)], ['دخول اليوم ✓/✗', x => { return `${fmt(x.ok_today)} / <span style="color:#ff8a9a">${fmt(x.bad_today)}</span>`; }], ['آخر دخول', x => ago(x.last_auth)], ['الحالة', x => x.paused ? pill('p-y', 'موقوف') : x.online > 0 ? pill('p-g', 'متصل') : pill('p-x', 'لا جلسات')],
       ['الإجراءات', x => `<div class="acts"><a class="btn sm b-blue" href="#/net/${x.owner}">تفاصيل</a><button class="btn sm" data-e="${x.id}">تعديل</button><button class="btn sm ${x.paused ? 'b-em' : 'b-gold'}" data-p="${x.id}">${x.paused ? 'تشغيل' : 'إيقاف'}</button><button class="btn sm b-red" data-d="${x.id}">حذف</button></div>`]], L, 'لا توجد راوترات');
     ON('[data-e]', 'click', b => nasForm(list.find(x => x.id === b.dataset.e)));
     ON('[data-p]', 'click', async b => { const x = list.find(r => r.id === b.dataset.p); if (await confirmBox(x.paused ? 'تشغيل الراوتر' : 'إيقاف الراوتر', x.paused ? 'يعود قبول طلبات هذا الراوتر.' : 'تُرفض طلبات الدخول الجديدة من هذا الراوتر. المتصلون لا يُفصلون.', 'تأكيد', !x.paused)) run(() => rpc('radius_super_set_paused', { p_nas: x.id, p_paused: !x.paused }), 'تم'); });
     ON('[data-d]', 'click', async b => { const x = list.find(r => r.id === b.dataset.d); if (await confirmBox('حذف الراوتر من الراديوس', `«${esc(x.name)}» (${esc(x.nas_ip)}) — ${esc(x.network)}<br><b>كروت هذا الراوتر تتوقف عن الدخول عبر الراديوس.</b> المتصلون لا يُفصلون، ويمكن الاسترجاع من سجل العمليات بنفس السر.`, 'حذف', true, x.name)) run(() => rpc('cc_nas_delete', { p_id: x.id }), 'حُذف — قابل للاسترجاع'); });
   };
-  $('#xq').oninput = e => { q = e.target.value.trim().toLowerCase(); draw(); }; $('#xn').onchange = e => { net = e.target.value; draw(); }; $('#xs').onchange = e => { st = e.target.value; draw(); }; $('#nAdd').onclick = () => nasAddForm(networkList.length ? networkList : list.map(x => ({ owner: x.owner, name: x.network })).filter((x, i, a) => a.findIndex(y => y.owner === x.owner) === i)); draw();
+  $('#xq').oninput = e => { q = e.target.value.trim().toLowerCase(); draw(); }; $('#xn').onchange = e => { net = e.target.value; draw(); }; $('#xs').onchange = e => { st = e.target.value; draw(); }; $('#nAdd').onclick=async()=>{const b=$('#nAdd');b.disabled=true;try{const networks=await rpc('cc_networks');if(alive())nasAddForm(networks);}catch(e){if(alive())toast(e.message,true);}finally{b.disabled=false;}}; draw();
 };
 function nasAddForm(networks) {
   const choices = (networks || []).filter(x => x && x.owner).map(x => `<option value="${esc(x.owner)}">${esc(x.name || x.email || x.owner)}</option>`).join('');
@@ -1846,13 +1868,13 @@ R.backup = async alive => {
 
 // ═════ 9) المراقبة والتنبيهات
 R.mon = async alive => {
-  const [o, l, nt, ss, d, radiusOnline] = await Promise.all([rpc('cc_overview'), rpc('cc_logs'), rpc('rsub_notifications_list', { p_unread_only: false }).catch(() => []), req('/rest/v1/rpc/radius_super_sessions', { method: 'POST', body: JSON.stringify({ p_q: null, p_stale: true }) }).then(x => x || []).catch(() => []), rpc('radius_super_dash').catch(() => ({})), getCentralRadiusOnlineCount().catch(() => null)]);
+  const [o, l, nt, ss, d] = await Promise.all([rpc('cc_overview'), rpc('cc_logs'), rpc('rsub_notifications_list', { p_unread_only: false }).catch(() => []), req('/rest/v1/rpc/radius_super_sessions', { method: 'POST', body: JSON.stringify({ p_q: null, p_stale: true }) }).then(x => x || []).catch(() => []), rpc('radius_super_dash').catch(() => ({}))]);
   if (!alive()) return;
   const nodes = o.nodes || [], au = o.auth || {}, hr = l.auth_hourly || [];
   const ok = nodes.every(n => n.age < 180 && (n.info || {}).radius === 'active');
   V.innerHTML = hero('المراقبة والتنبيهات', 'حالة الخوادم والخدمات والمصادقة لحظياً، والتنبيهات', 'bell') +
    `<div class="tiles">${nodes.map(n => tile(n.age < 180 && (n.info || {}).radius === 'active' ? 't-green' : 't-red', 'srv', (n.info || {}).radius === 'active' ? 'يعمل' : esc((n.info || {}).radius || 'لا حالة'), 'FreeRADIUS — ' + n.id, ago(n.at))).join('')}
-     ${tile('t-blue', 'db', fmt(Object.values(o.db && o.db.conn || {}).reduce((a, b) => a + b, 0)), 'اتصالات القاعدة')}${tile('t-cyan', 'users', fmt(radiusOnline == null ? o.online : radiusOnline), 'المتصلون')}${tile(ss.length ? 't-gold' : 't-navy', 'clock', fmt(ss.length), 'جلسات معلّقة')}</div>
+     ${tile('t-blue', 'db', fmt(Object.values(o.db && o.db.conn || {}).reduce((a, b) => a + b, 0)), 'اتصالات القاعدة')}${tile('t-cyan', 'users', fmt(o.online), 'المتصلون')}${tile(ss.length ? 't-gold' : 't-navy', 'clock', fmt(ss.length), 'جلسات معلّقة')}</div>
    <div class="grid g2">${nodes.map(n => { const i = n.info || {}; return panel('موارد الخادم — ' + n.id, 'srv', `<div style="display:flex;justify-content:space-around;flex-wrap:wrap;gap:10px">${gauge(i.mem_pct, 'RAM', '#8b5cf6')}${gauge(i.disk_pct, 'القرص', '#ffb020')}${gauge(i.load != null ? Math.min(100, i.load * 50) : null, 'الحمل ' + (i.load ?? ''), '#3b9cff')}</div>
      <div class="kv" style="margin-top:12px"><span>زمن القاعدة</span><b>${i.db_ms != null ? i.db_ms + ' ms' : '—'}</b><span>Ping للسحابة</span><b>${i.ping_ms != null ? i.ping_ms + ' ms' : '—'}</b><span>آخر مصافحة النفق</span><b>${secs(i.wg_handshake_age)}</b><span>مدة التشغيل</span><b>${i.uptime_h != null ? fmt(i.uptime_h) + ' س' : '—'}</b><span>الإصدار</span><b>${esc(i.ver || '—')}</b></div>`); }).join('')}</div>
    <div class="grid g32" style="margin-top:14px">${panel('المصادقة آخر 24 ساعة', 'pulse', chart(hr, 'ok', 'bad', r => String(r.h).slice(11, 16)) + `<div class="leg" style="margin-top:8px"><span><i style="background:#22e08a"></i>ناجحة ${fmt(au.ok_24h)}</span><span><i style="background:#ff4d63"></i>مرفوضة ${fmt(au.bad_24h)}</span></div>`)}
@@ -2079,20 +2101,25 @@ R.settings = async alive => {
 };
 
 // ───── boot
-function logout() { sessionStorage.removeItem(SK); S = null; $('#app').classList.add('hide'); $('#login').classList.remove('hide'); }
+function logout(){sessionEpoch++;tok++;ME=null;S=null;refreshEntry=null;actionBusy=false;clearTimeout(status.t);sessionStorage.removeItem(SK);close();$('#view').replaceChildren();$('#app').classList.add('hide');$('#login').classList.remove('hide');}
 async function enter() {
+  const epoch=sessionEpoch;
   const p = await rpc('rsub_my_perms', { p_network: null }), cp = p.central_perms || [];
+  if(epoch!==sessionEpoch||!S)return;
   if (!cp.length) { logout(); throw new Error('هذا الحساب لا يملك صلاحية الدخول إلى الإدارة المركزية'); }
   ME = p; $('#meName').textContent = S.email || ''; $('#meRole').textContent = RN[p.role] || 'مدير النظام';
   $('#login').classList.add('hide'); $('#app').classList.remove('hide'); nav(); route(); status();
 }
-async function status() {
-  try { const o = await rpc('cc_overview'), n = o.nodes || [], ok = n.length && n.some(x => x.age < 180 && (x.info || {}).radius === 'active'); const s = $('#sys'); s.classList.toggle('bad', !ok); s.querySelector('span').textContent = ok ? 'النظام يعمل' : 'تحقق من الخوادم';
-    const nt = await rpc('rsub_notifications_list', { p_unread_only: true }).catch(() => []); const b = $('#bellN'); b.textContent = nt.length; b.classList.toggle('hide', !nt.length); } catch (e) { }
-  clearTimeout(status.t); status.t = setTimeout(status, 60000);
+async function status(){
+  if(!S||!ME)return;
+  const epoch=sessionEpoch,s=$('#sys');
+  try{const o=await rpc('cc_overview');if(epoch!==sessionEpoch||!S)return;const n=o.nodes||[],ok=n.some(x=>x.age!=null&&x.age<180&&(x.info||{}).radius==='active');s.classList.toggle('bad',!ok);s.querySelector('span').textContent=ok?'النظام يعمل':'تحقق من الخوادم';
+    const nt=await rpc('rsub_notifications_list',{p_unread_only:true});if(epoch!==sessionEpoch||!S)return;const b=$('#bellN');b.textContent=nt.length;b.classList.toggle('hide',!nt.length);
+  }catch(e){if(epoch===sessionEpoch&&S){s.classList.add('bad');s.querySelector('span').textContent='تعذر التحقق';$('#bellN').classList.add('hide');}}
+  finally{if(epoch===sessionEpoch&&S&&ME){clearTimeout(status.t);status.t=setTimeout(status,60000);}}
 }
 function clock() { const d = new Date(); $('#clock').innerHTML = d.toLocaleDateString('ar', { weekday: 'long', day: 'numeric', month: 'long' }) + '<br>' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); }
-$('#lf').onsubmit = async e => { e.preventDefault(); $('#lerr').textContent = ''; $('#lgo').disabled = true; try { await auth({ email: $('#lemail').value.trim(), password: $('#lpass').value }, 'password'); await enter(); } catch (x) { $('#lerr').textContent = x.message; } $('#lgo').disabled = false; };
+$('#lf').onsubmit = async e => { e.preventDefault(); $('#lerr').textContent = ''; $('#lgo').disabled = true; try { sessionEpoch++; await auth({ email: $('#lemail').value.trim(), password: $('#lpass').value }, 'password'); await enter(); } catch (x) { $('#lerr').textContent = x.message; } $('#lgo').disabled = false; };
 $('#logout').onclick = logout; $('#burger').onclick = () => document.body.classList.toggle('nav'); $('#bell').onclick = () => location.hash = '#/mon';
 $('#modal').onclick = e => { if (e.target.id === 'modal') close(); };
 document.addEventListener('click', e => {

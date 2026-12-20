@@ -1,6 +1,6 @@
+/radius/*
+  Cache-Control: no-cache, must-revalidate
 /radius/index.html
   Cache-Control: no-store
 /radius/service-worker.js
-  Cache-Control: no-cache
-/radius/network-shares.js
   Cache-Control: no-cache
