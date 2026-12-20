@@ -2,6 +2,7 @@
 (function(root){
   'use strict';
   const states={pending:['p-y','قيد المراجعة'],approved:['p-g','مقبول'],rejected:['p-r','مرفوض'],suspended:['p-x','موقوف']};
+  const decisionsInFlight=new Set();
   const isPending=(row,snapshot)=>row?.status==='pending'&&row.owner===snapshot.owner&&row.requested_at===snapshot.requested_at;
   const validDays=value=>{const n=Number(value);return Number.isInteger(n)&&n>=1&&n<=3650};
   const validReason=value=>typeof value==='string'&&value.trim().length>0&&value.trim().length<=300;
@@ -49,7 +50,7 @@
         finally{if(active()&&request===seq)refresh.disabled=false;}
       }
       function openReview(row){
-        if(!active()||busy||row?.status!=='pending')return;
+        if(!active()||busy||row?.status!=='pending'||decisionsInFlight.has(row.owner))return;
         review.innerHTML=`<div class="panel"><h3>مراجعة الطلب — ${esc(row.network||row.email||'الشبكة')}</h3><div class="note">البريد: ${esc(row.email||'—')}</div><form id="raReviewForm"><label for="raDecision">القرار</label><select id="raDecision"><option value="approved">موافقة</option><option value="rejected">رفض</option></select><div id="raDaysField"><label for="raDays">مدة التفعيل بالأيام</label><input id="raDays" type="number" min="1" max="3650" step="1" value="30" required></div><label for="raReason">ملاحظة للمتقدم (إلزامية عند الرفض)</label><input id="raReason" maxlength="300"><div id="raError" class="note bad hide" role="alert"></div><div class="mact"><button type="submit" class="btn b-em" id="raSubmit">اعتماد القرار</button><button type="button" class="btn" id="raCancel">إلغاء</button></div></form></div>`;
         const decision=$('#raDecision'),days=$('#raDays'),reason=$('#raReason'),err=$('#raError');
         const update=()=>{const approve=decision.value==='approved';$('#raDaysField').classList.toggle('hide',!approve);days.required=approve;days.disabled=!approve;reason.required=!approve;};
@@ -63,19 +64,22 @@
             err.textContent=approve?'أدخل مدة صحيحة بين يوم و3650 يوماً.':'أدخل سبب الرفض.';err.classList.remove('hide');return;
           }
           if(!window.confirm(approve?'منح هذا الحساب صلاحية استخدام الراديوس لمدة '+n+' يوم؟':'رفض طلب التفعيل؟'))return;
+          decisionsInFlight.add(row.owner);
           setBusy(true);err.classList.add('hide');
+          let sent=false;
           try{
             const pending=await rpc('radius_access_list',{p_status:'pending'});
             if(!active())return;
             if(!Array.isArray(pending)||!pending.some(x=>isPending(x,row)))throw new Error('تغيّر الطلب أو تمت مراجعته بالفعل. حدّث القائمة.');
+            sent=true;
             const result=await rpc('radius_access_decide',{p_owner:row.owner,p_status:target,p_reason:note||null,p_days:approve?n:null});
             if(result!==1)throw new Error('تعذر اعتماد القرار.');
             const fresh=await rpc('radius_access_list',{p_status:target});
             if(!active())return;
             if(!Array.isArray(fresh)||!fresh.some(x=>x.owner===row.owner&&x.status===target&&x.requested_at===row.requested_at&&(!approve||(Number.isFinite(Date.parse(x.expires_at))&&Number.isFinite(Date.parse(x.decided_at))&&Math.abs((Date.parse(x.expires_at)-Date.parse(x.decided_at))-n*86400000)<1000))))throw new Error('تعذر تأكيد حالة الطلب بعد القرار. حدّث القائمة قبل إعادة المحاولة.');
             toast(approve?'تمت الموافقة على طلب التفعيل':'تم رفض طلب التفعيل');
-          }catch(e){if(active())toast(e.message,true);}
-          finally{if(active()){setBusy(false);await load();}}
+          }catch(e){if(active())toast(sent?'تعذر تأكيد القرار. راجع حالة الطلب بعد تحديث القائمة قبل إعادة المحاولة.':e.message,true);}
+          finally{decisionsInFlight.delete(row.owner);if(active()){setBusy(false);await load();}}
         };
       }
       refresh.onclick=load;status.onchange=load;query.oninput=draw;await load();
