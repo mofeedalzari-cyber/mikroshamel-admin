@@ -222,7 +222,7 @@ window.registerRadiusNetworkShares = function(ctx) {
     const options='<option value="">اختر الشبكة</option>'+[...networks.values()]
       .sort((x,y)=>x.name.localeCompare(y.name,'ar'))
       .map(n=>'<option value="'+esc(n.id)+'">'+esc(n.name)+'</option>').join('');
-    const available=runtime?.production_ready===true && Array.isArray(runtime.links);
+    const available=Array.isArray(nas) && runtime?.production_ready===true && Array.isArray(runtime.links);
     const links=Array.isArray(runtime?.links)?runtime.links:[];
     V.innerHTML=heading+
       (!available?'<div class="note bad">التفعيل العام على مستوى الشبكات غير جاهز من الخادم؛ لم يتم تفعيل أي مشاركة جديدة.</div>':'')+
@@ -259,7 +259,7 @@ window.registerRadiusNetworkShares = function(ctx) {
       ],links);
       V.querySelectorAll('[data-share-stop]').forEach(el=>el.onclick=async()=>{
         if(busy)return;
-        const l=links.find(x=>x.id===el.dataset.shareStop&&x.enabled===true);
+        const l=links.find(x=>String(x.id)===el.dataset.shareStop&&x.enabled===true);
         if(!l)return;
         if(!await confirmBox('إيقاف المشاركة','إيقاف تسجيلات الدخول المشتركة الجديدة بين الشبكتين.','إيقاف'))return;
         if(!alive()||busy)return;
@@ -284,7 +284,7 @@ window.registerRadiusNetworkShares = function(ctx) {
       try{
         const check=await rpc('radius_share_owner_preflight_v1',selected);
         if(check?.ok!==true||check.production_ready!==true||check.occupied!==false||
-           check.duplicate_usernames==null||Number(check.duplicate_usernames)!==0)throw new Error('لا يمكن التفعيل: تعارض أرقام الكروت أو ارتباط سابق أو عدم جاهزية الخادم.');
+           check.duplicate_usernames==null||check.duplicate_usernames===''||typeof check.duplicate_usernames==='boolean'||Number(check.duplicate_usernames)!==0)throw new Error('لا يمكن التفعيل: تعارض أرقام الكروت أو ارتباط سابق أو عدم جاهزية الخادم.');
         if(!alive()||!same(selected,selection()))return;
         const x=await rpc('radius_share_owner_set_v1',{...selected,p_enabled:true});
         if(x?.ok!==true||x.enabled!==true||!x.id)throw new Error('تعذر تأكيد التفعيل');

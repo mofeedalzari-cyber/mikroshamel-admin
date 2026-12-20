@@ -18,8 +18,10 @@ function fix(root){
   while((n=w.nextNode()))list.push(n);
   list.forEach(function(t){
     var p=t.parentNode;if(!p||SKIP[p.nodeName]||p.closest&&p.closest('[contenteditable],.no-ar'))return;
+    // Only translate explicitly marked status values, never user data, credentials, or notes.
+    if(!p.closest||!p.closest(".pill,[data-ar-status]"))return;
     var raw=t.nodeValue,k=raw.trim().toLowerCase();if(!k||k.length>22)return;
-    var m=T[k];if(!m)return;
+    var m=Object.prototype.hasOwnProperty.call(T,k)?T[k]:null;if(!m)return;
     t.nodeValue=raw.replace(raw.trim(),m[0]);
     var cell=p.closest&&p.closest('td');
     if(cell&&p===cell&&!cell.querySelector('.pill')){var s=document.createElement('span');s.className='pill p-'+m[1];cell.insertBefore(s,t);s.appendChild(t);}
