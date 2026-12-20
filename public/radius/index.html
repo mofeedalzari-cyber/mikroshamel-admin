@@ -955,6 +955,7 @@ html[data-theme="dark"] a.btn.disabled {
 <script>window.MS_CONFIG={"url": "https://yvykqdaqfbzzvouytfop.supabase.co", "anonKey": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inl2eWtxZGFxZmJ6enZvdXl0Zm9wIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAzMzg2NzUsImV4cCI6MjEwNTkxNDY3NX0.wsLvEDIAX5FRQtmS9dySPP0ieGWsFJh8VhwCdaXdURY"};</script>
 <script src="/radius/operations-core.js"></script>
 <script src="/radius/operations.js"></script>
+<script src="/radius/activation-review.js?v=20261220-activation1"></script>
 <script src="/radius/network-shares.js?v=owner-release2"></script>
 <script>
 (function () {
@@ -1072,7 +1073,7 @@ const PAGES = [
   ['shares', 'مشاركة الكروت بين الشبكات', 'net', 'super_admin'],
   ['nas', 'الراوترات (NAS)', 'router'], ['ip', 'مجموعات عناوين IP', 'ip', 'super_admin'], ['db', 'اتصال قاعدة البيانات', 'db'], ['backup', 'النسخ الاحتياطي والاستعادة', 'cloud'],
   ['sessions', 'جلسات FreeRADIUS', 'wifi'], ['reports', 'التقارير', 'log'], ['mon', 'المراقبة والتنبيهات', 'bell'], ['audit', 'سجل العمليات', 'log'], ['users', 'الصلاحيات والمستخدمين', 'users'], ['plans', 'باقات FreeRADIUS', 'tag'],
-  ['reqs', 'طلبات الاشتراك', 'clip'], ['app', 'اشتراكات التطبيق', 'card'], ['settings', 'إعدادات النظام', 'sliders']];
+  ['activations', 'طلبات تفعيل الراديوس', 'shield', 'super_admin'], ['reqs', 'طلبات الاشتراك', 'clip'], ['app', 'اشتراكات التطبيق', 'card'], ['settings', 'إعدادات النظام', 'sliders']];
 let V, ME = null, tok = 0;
 function nav() {
   const pages = PAGES.filter(([, , , role]) => !role || ME?.role === role);
@@ -1080,7 +1081,7 @@ function nav() {
     ['الرئيسية', ['dash']],
     ['الشبكات والراديوس', ['vps','radius','nets','cards','shares','nas','ip']],
     ['البيانات والمراقبة', ['db','backup','sessions','reports','mon','audit']],
-    ['الإدارة والاشتراكات', ['users','plans','reqs','app','settings']]
+    ['الإدارة والاشتراكات', ['users','plans','activations','reqs','app','settings']]
   ];
   const renderLink = ([k,t,i]) => '<a href="#/' + k + '" data-k="' + k + '">' + I(i) + '<span>' + esc(t) + '</span></a>';
   const grouped = new Set(sections.flatMap(s=>s[1]));
@@ -1092,7 +1093,7 @@ function nav() {
 }
 async function route() {
   const parts = (location.hash.replace(/^#\//, '') || 'dash').split('/'), k = parts[0], pg = R[k] ? k : 'dash'; R.arg = parts[1] || null;
-  if ((pg === 'cards' || pg === 'ip' || pg === 'shares') && (!ME || ME.role !== 'super_admin')) { location.hash = '#/dash'; return; }
+  if ((pg === 'cards' || pg === 'ip' || pg === 'shares' || pg === 'activations') && (!ME || ME.role !== 'super_admin')) { location.hash = '#/dash'; return; }
   $$('#side a').forEach(a => { const active = a.dataset.k === (pg === 'net' ? 'nets' : pg); a.classList.toggle('on',active); if(active) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current'); }); document.body.classList.remove('nav');
   const my = ++tok; V = $('#view'); V.innerHTML = '<div class="tiles"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>';
   try { await R[pg](() => my === tok); } catch (e) { if (my === tok) V.innerHTML = `<div class="note bad">تعذر التحميل: ${esc(e.message)} <button class="btn sm" id="rt">إعادة المحاولة</button></div>`; const b = $('#rt'); b && (b.onclick = route); }
@@ -1102,6 +1103,7 @@ const R = {};
 const operations = window.registerRadiusOperations({R,view:()=>V,rpc,esc,fmt,bytes,dt,ago,secs,hero,table,btn,pill,$,toast,run,confirmBox});
 
 window.registerRadiusNetworkShares({R,view:()=>V,rpc,esc,hero,table,btn,pill,$,toast,confirmBox,isSuper:()=>ME?.role==='super_admin'});
+window.registerRadiusActivationReview({R,view:()=>V,rpc,esc,fmt,dt,hero,table,btn,pill,$,toast,isSuper:()=>ME?.role==='super_admin',signedIn:()=>!!S&&!!ME});
 
 // ═════ 1) لوحة المعلومات
 R.dash = async alive => {
@@ -1475,7 +1477,7 @@ R.nets = async alive => {
     $('#pp').onclick = () => { page--; draw(); }; $('#pn').onclick = () => { page++; draw(); };
     ON('[data-o]', 'click', b => netDetail(b.dataset.o)); ON('[data-x]', 'click', b => netAct(rows.find(x => x.owner === b.dataset.w), b.dataset.x));
     ON('[data-rn]', 'click', async b => { const x = rows.find(r => r.owner === b.dataset.rn); modal(`<h3>اسم الشبكة</h3><label>الاسم (فارغ = اسم التطبيق)</label><input id="rn1" value="${esc(x.network || '')}"><div class="mact"><button class="btn b-em" id="rns">حفظ</button><button class="btn" id="rnx">إلغاء</button></div>`); $('#rnx').onclick = close; $('#rns').onclick = () => run(() => rpc('radius_super_rename_network', { p_owner: x.owner, p_name: $('#rn1').value.trim() || null }), 'حُفظ', () => { close(); route(); }); });
-    ON('[data-ap]', 'click', b => { modal(`<h3>الموافقة على الشبكة</h3><label>مدة الاشتراك (يوم)</label><input id="ad" type="number" value="30"><div class="mact"><button class="btn b-em" id="ads">موافقة</button><button class="btn" id="adx">إلغاء</button></div>`); $('#adx').onclick = close; $('#ads').onclick = () => run(() => rpc('radius_access_decide', { p_owner: b.dataset.ap, p_status: 'approved', p_days: +$('#ad').value || null }), 'تمت الموافقة', () => { close(); route(); }); });
+    ON('[data-ap]', 'click', b => { location.hash = '#/activations/' + encodeURIComponent(b.dataset.ap); });
   };
   $('#nq').oninput = e => { q = e.target.value.trim().toLowerCase(); page = 0; draw(); }; $('#nf').onchange = e => { f = e.target.value; sessionStorage.setItem('ms_nf', f); page = 0; draw(); };
   $('#nReq').onclick = () => location.hash = '#/reqs'; draw();
