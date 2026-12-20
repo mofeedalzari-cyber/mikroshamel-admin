@@ -9,7 +9,7 @@
     const {R,view,rpc,esc,fmt,dt,hero,table,btn,pill,$,toast,isSuper,signedIn}=ctx;
     R.activations=async alive=>{
       const V=view(),active=()=>alive()&&signedIn()&&isSuper();
-      const heading=hero('طلبات تفعيل الراديوس','مراجعة طلبات أصحاب الشبكات ومنح صلاحية استخدام الخدمة','shield');
+      const heading=hero('طلبات تفعيل الراديوس','مراجعة صلاحية استخدام الراديوس. يتابع صاحب الشبكة إعداد الراوتر من التطبيق بعد الموافقة.','shield');
       if(!active()){V.innerHTML=heading+'<div class="note bad">هذه الصفحة مخصصة لمدير النظام.</div>';return}
       V.innerHTML=heading+`<div class="panel"><div class="bar"><select id="raStatus" aria-label="حالة الطلب"><option value="pending">قيد المراجعة</option><option value="approved">المقبولة</option><option value="rejected">المرفوضة</option><option value="suspended">الموقوفة</option><option value="">كل الحالات</option></select><input id="raQuery" placeholder="بحث بالشبكة أو البريد أو رمز الحساب" aria-label="البحث" style="flex:1">${btn('raRefresh','تحديث','','refresh')}</div><div class="note">الموافقة تمنح صلاحية الراديوس لمدة محددة. لا تُنشئ باقة اشتراك مدفوعة أو تغيّر إعدادات الراوتر.</div><div id="raRows" aria-live="polite"></div></div><div id="raReview"></div>`;
       const status=$('#raStatus'),query=$('#raQuery'),refresh=$('#raRefresh'),rowsNode=$('#raRows'),review=$('#raReview');
@@ -62,7 +62,7 @@
           if((approve&&!validDays(days.value))||(!approve&&!validReason(note))||note.length>300){
             err.textContent=approve?'أدخل مدة صحيحة بين يوم و3650 يوماً.':'أدخل سبب الرفض.';err.classList.remove('hide');return;
           }
-          if(!window.confirm(approve?'الموافقة على تفعيل هذه الشبكة لمدة '+n+' يوم؟':'رفض طلب التفعيل؟'))return;
+          if(!window.confirm(approve?'منح هذا الحساب صلاحية استخدام الراديوس لمدة '+n+' يوم؟':'رفض طلب التفعيل؟'))return;
           setBusy(true);err.classList.add('hide');
           try{
             const pending=await rpc('radius_access_list',{p_status:'pending'});
