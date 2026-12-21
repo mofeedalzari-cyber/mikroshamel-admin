@@ -891,7 +891,7 @@ html[data-theme="dark"] a.btn.disabled {
 }
 
 </style>
-<link rel="stylesheet" href="/radius/theme-pro.css?v=4603">
+<link rel="stylesheet" href="/radius/theme-pro.css?v=4604">
 <script src="/radius/ar-display.js?v=4600" defer></script>
 <script>
 (function(){try{var t=localStorage.getItem('ms_theme')||'dark';document.documentElement.setAttribute('data-theme',t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=t==='light'?'#f4f7fb':'#071226';}catch(e){document.documentElement.setAttribute('data-theme','dark');}})();
@@ -1053,7 +1053,14 @@ const table = (cols, rows, empty = 'لا توجد بيانات') => {
   const wide = cols.length >= 4;
   const label = c => c[0] || 'الإجراءات';
   const isAction = c => !c[0] || /^(الإجراء|الإجراءات|العمليات|التحكم)$/.test(c[0]);
-  const content = `<div class="tw ${wide ? 'tw-wide' : 'tw-compact'}" role="region" aria-label="جدول البيانات" tabindex="0" style="--table-cols:${cols.length}"><table><thead><tr>${cols.map((c,j)=>`<th scope="col" class="${isAction(c)?'cell-actions':''}"${c[0] ? ` data-sort="${j}" title="اضغط للفرز"` : ''}>${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${rows.map((r,i)=>`<tr>${cols.map((c,j)=>`<td data-label="${esc(label(c))}" class="${j===0?'cell-primary ':''}${isAction(c)?'cell-actions':''}">${c[1](r,i)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const colClass = (col, index) => {
+    if (isAction(col)) return 'cell-actions';
+    if (col[0] === '#') return 'cell-index';
+    if (/^(اسم الشبكة|الشبكة|البريد|المشترك|NAS \/ الراوتر)$/.test(col[0])) return 'cell-identity';
+    if (/^(الراوترات|الكروت|المتصلون|جديدة|مستخدمة|منتهية|متصلون)$/.test(col[0])) return 'cell-count';
+    return index === 0 ? 'cell-leading' : '';
+  };
+  const content = `<div class="tw ${wide ? 'tw-wide' : 'tw-compact'}" role="region" aria-label="جدول البيانات" tabindex="0" style="--table-cols:${cols.length}"><table><thead><tr>${cols.map((c,j)=>`<th scope="col" class="${colClass(c,j)}"${c[0] ? ` data-sort="${j}" title="اضغط للفرز"` : ''}>${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${rows.map((r,i)=>`<tr>${cols.map((c,j)=>`<td data-label="${esc(label(c))}" class="${j===0?'cell-primary ':''}${colClass(c,j)}">${c[1](r,i)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   return wide ? `<div class="data-table-shell"><div class="table-mode"><button type="button" class="btn sm table-layout-toggle" data-table-layout aria-pressed="false">عرض كجدول</button><small>كل البيانات ظاهرة في البطاقات</small></div>${content}</div>` : content;
 };
 const tile = (cls, ic, val, lbl, sub = '') => `<div class="tile ${cls}"><div class="ti">${I(ic)}</div><div><b>${val}</b><span>${esc(lbl)}</span>${sub ? `<small>${sub}</small>` : ''}</div></div>`;
