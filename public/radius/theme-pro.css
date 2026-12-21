@@ -438,3 +438,25 @@ html[data-theme="light"] #shareResult .share-conflict-status.fresh{color:#08653c
 html[data-theme="dark"] #shareResult .share-conflict-status.fresh{color:#79e6ad!important}
 html[data-theme] #shareResult .share-conflict-pagination{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
 @container (max-width:420px){html[data-theme] #shareResult .share-conflict-owners{grid-template-columns:minmax(0,1fr)}}
+
+/* Fit the default desktop table to its actual content pane. The optional
+   scrollable table mode on narrow screens keeps its existing behavior. */
+@media screen {
+ @container data-table (min-width:941px){
+  .data-table-shell:not(.show-table)>.tw.tw-wide table{
+   width:100%;min-width:0;table-layout:fixed
+  }
+  .data-table-shell:not(.show-table)>.tw.tw-wide th,
+  .data-table-shell:not(.show-table)>.tw.tw-wide td{
+   min-width:0;white-space:normal;overflow-wrap:anywhere;
+   padding-inline:clamp(6px,1cqi,12px)
+  }
+  .data-table-shell:not(.show-table)>.tw.tw-wide th.cell-actions{
+   width:clamp(112px,14%,172px)
+  }
+  .data-table-shell:not(.show-table)>.tw.tw-wide td .acts{min-width:0}
+  .data-table-shell:not(.show-table)>.tw.tw-wide td .acts>.btn{
+   flex:1 1 64px;max-width:100%;padding-inline:6px
+  }
+ }
+}
