@@ -235,13 +235,14 @@ window.registerRadiusNetworkShares = function(ctx) {
       '<div class="panel"><h3>المشاركات الحالية</h3><div id="shareList"></div></div>';
     const a=$('#shareA'),b=$('#shareB'),activate=$('#shareActivate'),status=$('#shareResult');
     const selection=()=>({p_owner_a:a.value,p_owner_b:b.value});
-    const same=(x,y)=>x.p_owner_a===y.p_owner_a&&x.p_owner_b===y.p_owner_b;
     const pair=(l,x)=>[l.owner_a,l.owner_b].includes(x.p_owner_a)&&[l.owner_a,l.owner_b].includes(x.p_owner_b);
     const valid=()=>a.value!==b.value&&networks.get(a.value)?.active>0&&networks.get(b.value)?.active>0;
     let busy=false;
     const sync=()=>{
       a.disabled=b.disabled=busy;
-      activate.disabled=busy||!available||!valid()||links.some(l=>l.enabled===true&&pair(l,selection()));
+      const alreadyActive=links.some(l=>l.enabled===true&&pair(l,selection()));
+      activate.disabled=busy||!available||!valid()||alreadyActive;
+      activate.textContent=alreadyActive?'المشاركة مفعّلة':'تفعيل المشاركة';
       activate.title=available?'':'التفعيل العام غير جاهز';
     };
     a.onchange=b.onchange=()=>{status.textContent='';sync();};
@@ -276,16 +277,11 @@ window.registerRadiusNetworkShares = function(ctx) {
       });
     }
     activate.onclick=async()=>{
-      if(busy||!available||!valid())return;
+      if(!alive()||activate.disabled)return;
       const selected=selection();
-      if(!await confirmBox('تفعيل المشاركة','تفعيل مشاركة الكروت بالاتجاهين بين الشبكتين المحددتين.','تفعيل المشاركة'))return;
-      if(!alive()||busy||!valid()||!same(selected,selection()))return;
       busy=true;sync();status.textContent='جارٍ التحقق والتفعيل…';
       try{
-        const check=await rpc('radius_share_owner_preflight_v1',selected);
-        if(check?.ok!==true||check.production_ready!==true||check.occupied!==false||
-           check.duplicate_usernames==null||Number(check.duplicate_usernames)!==0)throw new Error('لا يمكن التفعيل: تعارض أرقام الكروت أو ارتباط سابق أو عدم جاهزية الخادم.');
-        if(!alive()||!same(selected,selection()))return;
+        // The mutation checks eligibility while holding the server-side lock.
         const x=await rpc('radius_share_owner_set_v1',{...selected,p_enabled:true});
         if(x?.ok!==true||x.enabled!==true||!x.id)throw new Error('تعذر تأكيد التفعيل');
         const fresh=await rpc('radius_share_owner_status_v1');
