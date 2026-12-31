@@ -1,6 +1,6 @@
 /* Release-gated administrative UI; no production readiness implied. */
 window.registerRadiusNetworkShares = function(ctx) {
-  const {R, view, rpc, esc, hero, table, btn, pill, $, toast, confirmBox, isSuper} = ctx;
+  const {R, uniqueBy, view, rpc, esc, hero, table, btn, pill, $, toast, confirmBox, isSuper} = ctx;
   R.shares = async alive => {
     const V = view();
     const heading = hero('مشاركة الكروت بين الشبكات', 'إعداد روابط محددة بين راوترات RADIUS دون تغيير ملكية الكروت', 'net');
@@ -9,7 +9,7 @@ window.registerRadiusNetworkShares = function(ctx) {
     const ready = !runtime.error && runtime.data?.production_ready === true;
     const runtimeLinks = new Map((Array.isArray(runtime.data?.links) ? runtime.data.links : []).map(x => [x.id, x.enabled === true]));
     if (!alive()) return;
-    const eligible = (Array.isArray(nas) ? nas : []).filter(n => !n.paused && !n.dup && !n.tunnel?.mismatch);
+    const eligible = uniqueBy((Array.isArray(nas) ? nas : []).filter(n => n.id && !n.paused && !n.dup && !n.tunnel?.mismatch), 'id');
     const options = '<option value="">اختر الراوتر</option>' + eligible.map(n => `<option value="${esc(n.id)}">${esc(n.name)} — ${esc(n.nas_ip)} (${esc(n.network)})</option>`).join('');
     V.innerHTML = heading + '<div class="note">' + (runtime.error ? 'تعذر التحقق من حالة الإصدار؛ التفعيل مغلق احترازيًا.' : ready ? 'يمكن للمدير المركزي إدارة تفعيل الروابط بعد فحص التعارضات.' : 'التفعيل مقفل حتى اكتمال اختبارات الخدمة الفعلية. حفظ الرابط لا يفعّل تسجيل الدخول.') + '</div>' +
       `<div class="panel"><h3>إعداد رابط مشاركة</h3><label for="shareA">الشبكة الأولى / NAS</label><select id="shareA">${options}</select><label for="shareB">الشبكة الثانية / NAS</label><select id="shareB">${options}</select><p>المشاركة المقترحة في الاتجاهين، مع بقاء كل كرت وبيانات مبيعاته لدى مالكه.</p><div class="acts">${btn('shareCheck','فحص التعارضات','b-blue')}${btn('shareSave','حفظ طلب مراجعة','b-em')}${btn('shareActivate','تفعيل المشاركة مباشرة','b-em')}</div><div id="shareResult" role="status" aria-live="polite"></div></div>` +
@@ -29,7 +29,7 @@ window.registerRadiusNetworkShares = function(ctx) {
     if (result.error) {
       list.innerHTML = '<div class="note bad">خدمة إعداد المشاركة غير متاحة. لم يتم تفعيل أي مشاركة. ' + esc(result.error) + '</div>';
     } else {
-      const rows = Array.isArray(result.rows) ? result.rows : [];
+      const rows = uniqueBy(Array.isArray(result.rows) ? result.rows : [], 'id');
       const pilotRows = rows.filter(x => x.status === 'pending_review' && [x.ip_a,x.ip_b].includes('10.99.2.100') && [x.ip_a,x.ip_b].includes('10.99.2.178'));
       const pilotStates = new Map(await Promise.all(pilotRows.map(async x => [x.id, await rpc('radius_share_pilot_status_v1',{p_id:x.id}).catch(e=>({error:e.message}))])));
       if (!alive()) return;
