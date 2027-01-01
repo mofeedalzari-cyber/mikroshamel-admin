@@ -954,18 +954,18 @@ html[data-theme="dark"] a.btn.disabled {
 <button id="pwaInstall" class="hide" type="button" aria-label="تثبيت تطبيق MikroShamel RADIUS">⬇️ تثبيت التطبيق</button>
 <script>window.MS_CONFIG={"url": "https://yvykqdaqfbzzvouytfop.supabase.co", "anonKey": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inl2eWtxZGFxZmJ6enZvdXl0Zm9wIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAzMzg2NzUsImV4cCI6MjEwNTkxNDY3NX0.wsLvEDIAX5FRQtmS9dySPP0ieGWsFJh8VhwCdaXdURY"};</script>
 <script src="/radius/transport.js?v=4600"></script>
-<script src="/radius/operations-core.js?v=4600"></script>
-<script src="/radius/operations.js?v=4600"></script>
+<script src="/radius/operations-core.js?v=4601"></script>
+<script src="/radius/operations.js?v=4601"></script>
 <script src="/radius/activation-review.js?v=4602"></script>
 <script src="/radius/subscription-management.js?v=4600"></script>
 <script src="/radius/app-subscriptions.js?v=4600"></script>
 <style>#appStats button.tile{font:inherit;text-align:start;cursor:pointer;width:100%;min-width:0}#appStats button.tile[aria-pressed="true"]{outline:2px solid var(--tx);outline-offset:-3px}#appStats button.tile:focus-visible{outline:3px solid var(--tx);outline-offset:-4px}#appPager{margin-top:8px}.app-subscriptions-search{flex-wrap:wrap}</style>
 <style>#rsubStats button.tile{font:inherit;text-align:start;cursor:pointer;width:100%;min-width:0}#rsubStats button.tile[aria-pressed="true"]{outline:2px solid var(--tx);outline-offset:-3px}#rsubStats button.tile:focus-visible{outline:3px solid var(--tx);outline-offset:-4px}.rsub-filters{flex-wrap:wrap}.rsub-filters input{min-width:130px}#rsubPager{margin-top:8px}</style>
-<script src="/radius/network-shares.js?v=20261221-direct-activation"></script>
+<script src="/radius/network-shares.js?v=4601"></script>
 <script>
 (function () {
 'use strict';
-const C = window.MS_CONFIG, SB = C.url, KEY = C.anonKey, SK = 'ms_session', VER = 'v4.60.0-central-radius';
+const C = window.MS_CONFIG, SB = C.url, KEY = C.anonKey, SK = 'ms_session', VER = 'v4.60.1-central-radius';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 function setTheme(theme){
   const t=theme==='light'?'light':'dark';
@@ -1024,20 +1024,46 @@ async function req(path,opt={},retry=true,epoch=sessionEpoch){
   if(j&&typeof j==='object'&&!Array.isArray(j)&&j.ok===false)throw new Error(j.message||j.error||j.reason||'رُفضت العملية');
   return j;
 }
-const rpc = (n, a = {}) => req('/rest/v1/rpc/' + n, { method: 'POST', body: JSON.stringify(a) });
+const reads = new Map();
+const sharedReads = new Set(['cc_overview','cc_networks','cc_servers','cc_nas','cc_nas_dashboard_v1','radius_super_owners','rsub_owner_plans']);
+const rpc = (name, args = {}) => {
+  const body = JSON.stringify(args);
+  const send = () => req('/rest/v1/rpc/' + name, {method:'POST', body});
+  if (!sharedReads.has(name)) return send();
+  const key = JSON.stringify([sessionEpoch,tok,name,body]);
+  if (!reads.has(key)) reads.set(key, send().finally(() => reads.delete(key)));
+  return reads.get(key);
+};
 const rest = p => req('/rest/v1/' + p, { method: 'GET' });
 
 // ───── UI helpers
 const toast = (m, bad) => { const t = $('#toast'); t.textContent = m; t.className = bad ? 'bad' : ''; clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hide'), bad ? 5500 : 2800); };
 const modal = (h, wide) => { const b = $('#mbox'); b.className = wide ? 'wide' : ''; b.innerHTML = h; $('#modal').classList.remove('hide'); const f = $('input,select,textarea', b); f && f.focus(); };
-const close = () => { $('#modal').classList.add('hide'); $('#mbox').innerHTML = ''; };
+let cancelDialog;
+const close = () => { cancelDialog?.(); cancelDialog = null; $('#modal').classList.add('hide'); $('#mbox').innerHTML = ''; };
 function confirmBox(title, body, ok = 'تأكيد', danger = false, typed = null) {
   return new Promise(res => {
     modal(`<h3>${esc(title)}</h3><div style="line-height:1.9;color:var(--dim)">${body}</div>${typed ? `<label>للتأكيد اكتب: <b style="color:var(--tx)">${esc(typed)}</b></label><input id="cfT" autocomplete="off">` : ''}
       <div class="mact"><button class="btn ${danger ? 'b-red' : 'b-em'}" id="cfOk" ${typed ? 'disabled' : ''}>${esc(ok)}</button><button class="btn" id="cfNo">إلغاء</button></div>`);
     if (typed) $('#cfT').oninput = e => { $('#cfOk').disabled = e.target.value.trim() !== typed; };
-    $('#cfOk').onclick = () => { close(); res(true); }; $('#cfNo').onclick = () => { close(); res(false); };
+    cancelDialog = () => res(false);
+    $('#cfOk').onclick = () => { res(true); close(); }; $('#cfNo').onclick = () => { close(); res(false); };
   });
+}
+function bindSwitch(selector, save) {
+  const input = $(selector);
+  if (!input || input.disabled) return;
+  input.onchange = async () => {
+    const desired = input.checked, start = tok, epoch = sessionEpoch;
+    input.disabled = true;
+    try {
+      if (await save(desired) === false) throw new Error('لم تنجح العملية');
+      if (start === tok && epoch === sessionEpoch) { toast('حُفظ'); await route(); }
+    } catch (e) {
+      input.checked = !desired;
+      if (start === tok && epoch === sessionEpoch) toast(e.message, true);
+    } finally { input.disabled = false; }
+  };
 }
 let actionBusy=false;
 async function run(fn,okMsg,after){
@@ -1096,9 +1122,9 @@ const P = {
 const I = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${P[n] || ''}</svg>`;
 
 // ───── navigation (perm = backend permission that the page needs; backend enforces anyway)
+const uniqueBy = window.RadiusOperationsCore.uniqueBy;
 const PAGES = [
-  ['dash', 'لوحة المعلومات', 'home'], ['vps', 'إدارة الخوادم (VPS)', 'srv'], ['radius', 'إعدادات FreeRADIUS', 'gear'], ['nets', 'إدارة الشبكات', 'net'],
-  ['cards', 'إدارة الكروت الشاملة', 'card', 'super_admin'],
+  ['dash', 'لوحة المعلومات', 'home'], ['vps', 'إدارة الخوادم (VPS)', 'srv'], ['radius', 'إعدادات FreeRADIUS', 'gear'], ['nets', 'الشبكات والكروت', 'net'],
   ['shares', 'مشاركة الكروت بين الشبكات', 'net', 'super_admin'],
   ['nas', 'الراوترات (NAS)', 'router'], ['ip', 'مجموعات عناوين IP', 'ip', 'super_admin'], ['db', 'اتصال قاعدة البيانات', 'db'], ['backup', 'النسخ الاحتياطي والاستعادة', 'cloud'],
   ['sessions', 'جلسات FreeRADIUS', 'wifi'], ['reports', 'التقارير', 'log'], ['mon', 'المراقبة والتنبيهات', 'bell'], ['audit', 'سجل العمليات', 'log'], ['users', 'الصلاحيات والمستخدمين', 'users'], ['plans', 'باقات FreeRADIUS', 'tag'],
@@ -1108,7 +1134,7 @@ function nav() {
   const pages = PAGES.filter(([, , , role]) => !role || ME?.role === role);
   const sections = [
     ['الرئيسية', ['dash']],
-    ['الشبكات والراديوس', ['vps','radius','nets','cards','shares','nas','ip']],
+    ['الشبكات والراديوس', ['vps','radius','nets','shares','nas','ip']],
     ['البيانات والمراقبة', ['db','backup','sessions','reports','mon','audit']],
     ['الإدارة والاشتراكات', ['users','plans','activations','reqs','app','settings']]
   ];
@@ -1122,8 +1148,13 @@ function nav() {
 }
 async function route() {
   if(!S||!ME)return;
-  const parts = (location.hash.replace(/^#\//, '') || 'dash').split('/'), k = parts[0], pg = typeof R[k]==='function' && Object.hasOwn(R,k) ? k : 'dash'; R.arg = parts[1] || null;
-  if ((PAGES.some(p=>p[0]===pg&&p[3]==='super_admin')) && (!ME || ME.role !== 'super_admin')) { location.hash = '#/dash'; return; }
+  const parts = (location.hash.replace(/^#\//, '') || 'dash').split('/'), k = parts[0], pg = k==='cards' ? 'nets' : typeof R[k]==='function' && Object.hasOwn(R,k) ? k : 'dash';
+  try { R.arg = parts[1] ? decodeURIComponent(parts[1]) : null; } catch { R.arg = null; }
+  R.tab = parts[2] || 'cards';
+  R.legacyCards = k === 'cards';
+  clearTimeout(R.t);
+  close();
+  if ((R.legacyCards || PAGES.some(p=>p[0]===pg&&p[3]==='super_admin')) && (!ME || ME.role !== 'super_admin')) { location.hash = '#/dash'; return; }
   $$('#side a').forEach(a => { const active = a.dataset.k === (pg === 'net' ? 'nets' : pg); a.classList.toggle('on',active); if(active) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current'); }); document.body.classList.remove('nav');
   const my=++tok;V=$('#view');V.innerHTML='<div class="note" role="status" aria-live="polite">جاري تحميل البيانات…</div>';
   const alive=()=>my===tok&&!!S&&!!ME;
@@ -1133,9 +1164,9 @@ async function route() {
   if(alive())window.scrollTo(0,0);
 }
 const R = {};
-const operations = window.registerRadiusOperations({R,view:()=>V,rpc,esc,fmt,bytes,dt,ago,secs,hero,table,btn,pill,$,toast,run,confirmBox});
+const operations = window.registerRadiusOperations({R,uniqueBy,view:()=>V,rpc,esc,fmt,bytes,dt,ago,secs,hero,table,btn,pill,$,toast,run,confirmBox});
 
-window.registerRadiusNetworkShares({R,view:()=>V,rpc,esc,hero,table,btn,pill,$,toast,confirmBox,isSuper:()=>ME?.role==='super_admin'});
+window.registerRadiusNetworkShares({R,uniqueBy,view:()=>V,rpc,esc,hero,table,btn,pill,$,toast,confirmBox,isSuper:()=>ME?.role==='super_admin'});
 window.registerRadiusActivationReview({R,view:()=>V,rpc,esc,fmt,dt,hero,table,btn,pill,$,toast,isSuper:()=>ME?.role==='super_admin',signedIn:()=>!!S&&!!ME});
 
 // ═════ 1) لوحة المعلومات
@@ -1460,22 +1491,22 @@ function mtForm(s) {
 
 // ═════ 3) إعدادات FreeRADIUS
 R.radius = async alive => {
-  const [o, bi, srv, jobs] = await Promise.all([rpc('cc_overview'), rpc('radius_backup_info').catch(() => ({})), rpc('cc_servers'), rpc('cc_config_jobs_list')]);
+  const [o, bi, srv, jobs] = await Promise.all([rpc('cc_overview'), rpc('radius_backup_info').catch(() => ({unavailable:true})), rpc('cc_servers'), rpc('cc_config_jobs_list')]);
   if (!alive()) return;
   const n = (o.nodes || []), main = n.find(x => x.id === 'main') || n[0] || {}, mi = main.info || {}, p = srv.find(s => s.role === 'primary') || srv[0] || {};
   V.innerHTML = hero('إعدادات FreeRADIUS', 'حالة الخدمة، المنافذ، الخادم الاحتياطي، ومسودات تغيير الإعداد على الخوادم', 'gear') +
   `<div class="tiles">${tile(mi.radius === 'active' ? 't-green' : 't-red', 'check', mi.radius === 'active' ? 'تعمل' : esc(mi.radius || '—'), 'حالة الخدمة')}${tile('t-blue', 'down', `${p.auth_port || bi.auth_port || 1812}/UDP`, 'المصادقة (Auth)')}${tile('t-violet', 'down', `${p.acct_port || bi.acct_port || 1813}/UDP`, 'المحاسبة (Acct)')}
    ${tile('t-cyan', 'bolt', mi.db_ms != null ? fmt(mi.db_ms) + ' ms' : '—', 'زمن الاستجابة')}${tile('t-gold', 'gear', esc(mi.ver || '—'), 'الإصدار')}${tile('t-navy', 'clock', mi.uptime_h != null ? fmt(mi.uptime_h) + ' س' : '—', 'مدة التشغيل')}</div>
   <div class="grid g2">
-   ${panel('الخادم الاحتياطي (Failover)', 'shield', `<div class="sw"><span>تفعيل الخادم الاحتياطي في الراوترات الجديدة</span><input type="checkbox" class="tg" id="bkOn" ${bi.enabled ? 'checked' : ''}></div>
-     <div class="kv" style="margin-top:8px"><span>حالة الاحتياطي</span><b>${bi.alive ? pill('p-g', 'متصل') : pill('p-r', 'غير متصل')}</b><span>المنافذ</span><b>${fmt(bi.auth_port)} / ${fmt(bi.acct_port)}</b></div>`)}
+   ${panel('الخادم الاحتياطي (Failover)', 'shield', `<div class="sw"><span>تفعيل الخادم الاحتياطي في الراوترات الجديدة</span><input type="checkbox" class="tg" id="bkOn" ${bi.unavailable ? 'disabled' : ''} ${bi.enabled ? 'checked' : ''}></div>
+     <div class="kv" style="margin-top:8px"><span>حالة الاحتياطي</span><b>${bi.unavailable ? pill('p-y','تعذرت قراءة الحالة') : bi.alive ? pill('p-g', 'متصل') : pill('p-r', 'غير متصل')}</b><span>المنافذ</span><b>${fmt(bi.auth_port)} / ${fmt(bi.acct_port)}</b></div>`)}
    ${panel('العقد كما يرسلها الوكيل', 'srv', table([['العقدة', x => esc(x.id)], ['الخدمة', x => pill((x.info || {}).radius === 'active' ? 'p-g' : 'p-r', (x.info || {}).radius || '—')], ['النفق', x => (x.info || {}).wg_handshake_age != null ? secs(x.info.wg_handshake_age) : '—'], ['DB', x => (x.info || {}).db_ms != null ? x.info.db_ms + ' ms' : '—'], ['آخر حالة', x => ago(x.at)]], n))}
   </div>
   <div class="panel" style="margin-top:14px"><h3>${I('sliders')}مسودات تغيير إعداد الخوادم<span class="r">${btn('jNew', 'مسودة جديدة', 'b-em sm', 'plus')}</span></h3>
    <div class="note warn">تعديل ملفات FreeRADIUS على الخادم (العنوان، اتصال القاعدة، المنافذ) يُجهَّز هنا كمسودة بفحوص. التطبيق الفعلي على الخادم يحتاج تحديث shamel-agent (المرحلة 4) بموافقتك، ولا تُعرض المسودة كمطبّقة قبل ذلك. تحرير radiusd.conf والوحدات مباشرة غير متاح من اللوحة حماية للخدمة.</div>
    ${table([['#', j => j.id], ['الخادم', j => esc(j.server || '—')], ['النوع', j => esc({ server_address: 'عنوان الخادم', db_endpoint: 'اتصال القاعدة', ports: 'المنافذ' }[j.kind])], ['التغيير', j => `<span class="ltr" style="font-size:12px">${esc(JSON.stringify(j.after))}</span>`], ['الفحوص', j => (j.checks || []).map(c => pill(c.ok ? 'p-g' : 'p-r', c.check)).join(' ')], ['الحالة', j => pill({ draft: 'p-y', approved: 'p-b', cancelled: 'p-x', applied: 'p-g', failed: 'p-r' }[j.status] || 'p-x', { draft: 'مسودة', approved: 'معتمدة — بانتظار الوكيل', cancelled: 'ملغاة', applied: 'طُبّقت', failed: 'فشلت' }[j.status] || j.status)],
      ['', j => `<div class="acts">${j.status === 'draft' ? `<button class="btn sm b-em" data-ja="approve" data-j="${j.id}">اعتماد</button>` : ''}${['draft', 'approved'].includes(j.status) ? `<button class="btn sm" data-ja="cancel" data-j="${j.id}">إلغاء</button>` : ''}</div>`]], jobs, 'لا توجد مسودات')}</div>`;
-  $('#bkOn').onchange = e => run(() => rpc('radius_super_set_backup', { p_on: e.target.checked }), 'حُفظ');
+  bindSwitch('#bkOn', checked => rpc('radius_super_set_backup', { p_on: checked }));
   ON('[data-ja]', 'click', b => run(() => rpc('cc_config_job_set', { p_id: +b.dataset.j, p_action: b.dataset.ja }), 'تم'));
   $('#jNew').onclick = () => {
     modal(`<h3>مسودة تغيير</h3><div class="f2"><div><label>الخادم</label><select id="j1">${srv.filter(s => !s.deleted_at).map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></div><div><label>النوع</label><select id="j2"><option value="server_address">عنوان الخادم</option><option value="db_endpoint">اتصال القاعدة</option><option value="ports">المنافذ</option></select></div></div><div id="j3"></div>
@@ -1491,21 +1522,24 @@ R.radius = async alive => {
 R.nets = async alive => {
   const [own, ccn] = await Promise.all([rpc('radius_super_owners'), rpc('cc_networks')]);
   if (!alive()) return;
+  const admin = ME.role === 'super_admin';
   const st = Object.fromEntries((ccn || []).map(x => [x.owner, x]));
-  const rows = own.map(o => ({ ...o, cc: st[o.owner] || {}, name: o.network || (st[o.owner] || {}).name || o.email }));
+  const rows = uniqueBy(own, 'owner').map(o => ({ ...o, cc: st[o.owner] || {}, name: o.network || (st[o.owner] || {}).name || o.email }));
   const cnt = k => rows.filter(k).length;
-  let q = '', f = sessionStorage.getItem('ms_nf') || 'all', page = 0; const PS = 10;
-  V.innerHTML = hero('إدارة الشبكات', 'جميع شبكات العملاء: الحالة، الاشتراك، الراوترات، الكروت والمتصلون', 'net', btn('nReq', 'طلبات الاشتراك', 'b-em', 'clip')) +
+  let q = '', f = R.legacyCards ? 'any' : sessionStorage.getItem('ms_nf') || 'all', page = 0; const PS = 10;
+  V.innerHTML = hero('الشبكات والكروت', 'جميع شبكات العملاء: الحالة، الاشتراك، الراوترات، الكروت والمتصلون', 'net', btn('nReq', 'طلبات الاشتراك', 'b-em', 'clip')) +
    `<div class="tiles">${tile('t-blue', 'net', fmt(rows.length), 'إجمالي الشبكات')}${tile('t-green', 'users', fmt(rows.reduce((a, x) => a + (+x.online || 0), 0)), 'المتصلون')}${tile('t-violet', 'card', fmt(rows.reduce((a, x) => a + (+x.cards || 0), 0)), 'إجمالي الكروت')}
-    ${tile('t-red', 'ban', fmt(cnt(x => x.status === 'suspended')), 'شبكات موقوفة')}${tile('t-gold', 'clock', fmt(cnt(x => x.expires_at && new Date(x.expires_at) - Date.now() < 7 * 864e5)), 'قريبة من الانتهاء')}${tile('t-cyan', 'router', fmt(rows.reduce((a, x) => a + (+x.nas || 0), 0)), 'الراوترات')}</div>
-   <div class="panel"><div class="bar"><input id="nq" placeholder="بحث باسم الشبكة أو البريد…" style="flex:1"><select id="nf">${[['all', 'كل الحالات'], ['approved', 'فعّالة'], ['suspended', 'موقوفة'], ['pending', 'بانتظار الموافقة'], ['expired', 'منتهية'], ['archived', 'مؤرشفة']].map(([k, t]) => `<option value="${k}" ${k === f ? 'selected' : ''}>${t}</option>`).join('')}</select></div><div id="nt"></div></div>`;
+    ${tile('t-red', 'ban', fmt(cnt(x => x.status === 'suspended')), 'شبكات موقوفة')}${tile('t-gold', 'clock', fmt(cnt(x => !x.cc.archived && new Date(x.expires_at) > Date.now() && new Date(x.expires_at) - Date.now() <= 7 * 864e5)), 'قريبة من الانتهاء')}${tile('t-cyan', 'router', fmt(rows.reduce((a, x) => a + (+x.nas || 0), 0)), 'الراوترات')}
+    ${admin ? [['new','جديدة','t-blue'],['used','مستخدمة','t-green'],['expired','منتهية','t-red']].map(([key,label,color]) =>
+      tile(color,'card',fmt(rows.reduce((sum,r)=>sum+(+r[key]||0),0)),'كروت '+label)).join('') : ''}</div>
+   <div class="panel"><div class="bar"><input id="nq" placeholder="بحث باسم الشبكة أو البريد…" style="flex:1"><select id="nf">${[['all', 'غير المؤرشفة'], ['any','كل الشبكات'], ['approved', 'فعّالة'], ['suspended', 'موقوفة'], ['pending', 'بانتظار الموافقة'], ['expired', 'منتهية'], ['archived', 'مؤرشفة']].map(([k, t]) => `<option value="${k}" ${k === f ? 'selected' : ''}>${t}</option>`).join('')}</select></div><div id="nt"></div></div>`;
   const draw = () => {
-    const L = rows.filter(x => (f === 'all' ? !x.cc.archived : f === 'archived' ? x.cc.archived : x.status === f) && (!q || (x.name + ' ' + x.email).toLowerCase().includes(q)));
+    const L = rows.filter(x => (f === 'any' || (f === 'archived' ? x.cc.archived : !x.cc.archived && (f === 'all' || x.status === f))) && (!q || (x.name + ' ' + x.email).toLowerCase().includes(q)));
     const pg = L.slice(page * PS, page * PS + PS);
     $('#nt').innerHTML = table([['#', (x, i) => page * PS + i + 1], ['اسم الشبكة', x => `<b>${esc(x.name)}</b><div class="ltr" style="color:var(--faint);font-size:12px">${esc(x.email || '')}</div>`],
       ['الحالة', x => x.cc.archived ? pill('p-x', 'مؤرشفة') : x.status === 'approved' ? pill('p-g', 'فعّالة') : x.status === 'suspended' ? pill('p-r', 'موقوفة') : x.status === 'pending' ? pill('p-y', 'بانتظار الموافقة') : pill('p-x', x.status)],
-      ['الاشتراك حتى', x => x.expires_at ? `<span class="${new Date(x.expires_at) < Date.now() ? 'pill p-r' : ''}">${day(x.expires_at)}</span>` : '—'], ['الراوترات', x => fmt(x.nas)], ['الكروت', x => fmt(x.cards)], ['المتصلون', x => fmt(x.online)], ['آخر دخول', x => ago(x.last_auth)],
-      ['الإجراءات', x => `<div class="acts"><a class="btn sm b-em" href="#/net/${x.owner}">إدارة</a><button class="btn sm b-blue" data-o="${x.owner}">تفاصيل</button><button class="btn sm" data-rn="${x.owner}">تسمية</button>${x.cc.archived ? `<button class="btn sm" data-x="unarchive" data-w="${x.owner}">إلغاء الأرشفة</button>` : x.status === 'suspended' ? `<button class="btn sm b-em" data-x="reactivate" data-w="${x.owner}">تفعيل</button>` : x.status === 'pending' ? `<button class="btn sm b-em" data-ap="${x.owner}">موافقة</button>` : `<button class="btn sm b-red" data-x="suspend" data-w="${x.owner}">إيقاف</button>`}${!x.cc.archived ? `<button class="btn sm" data-x="archive" data-w="${x.owner}">أرشفة</button>` : ''}</div>`]], pg, 'لا توجد شبكات') +
+      ['الاشتراك حتى', x => x.expires_at ? `<span class="${new Date(x.expires_at) < Date.now() ? 'pill p-r' : ''}">${day(x.expires_at)}</span>` : '—'], ['الراوترات', x => fmt(x.nas)], ['الكروت', x => admin ? `<a class="btn sm" href="#/net/${encodeURIComponent(x.owner)}/cards">فتح الكروت (${fmt(x.cards)})</a><small style="display:block">جديدة ${fmt(x.new)} · مستخدمة ${fmt(x.used)} · منتهية ${fmt(x.expired)}</small>` : fmt(x.cards)], ['المتصلون', x => fmt(x.online)], ['آخر دخول', x => ago(x.last_auth)],
+      ['الإجراءات', x => `<div class="acts"><a class="btn sm b-em" href="#/net/${encodeURIComponent(x.owner)}/${admin ? 'plans' : 'cards'}">${admin ? 'الباقات' : 'إدارة'}</a><button class="btn sm b-blue" data-o="${x.owner}">تفاصيل</button><button class="btn sm" data-rn="${x.owner}">تسمية</button>${x.cc.archived ? `<button class="btn sm" data-x="unarchive" data-w="${x.owner}">إلغاء الأرشفة</button>` : x.status === 'suspended' ? `<button class="btn sm b-em" data-x="reactivate" data-w="${x.owner}">تفعيل</button>` : x.status === 'pending' ? `<button class="btn sm b-em" data-ap="${x.owner}">موافقة</button>` : `<button class="btn sm b-red" data-x="suspend" data-w="${x.owner}">إيقاف</button>`}${!x.cc.archived ? `<button class="btn sm" data-x="archive" data-w="${x.owner}">أرشفة</button>` : ''}</div>`]], pg, 'لا توجد شبكات') +
       `<div class="pager"><span>عرض ${L.length ? page * PS + 1 : 0}–${Math.min(L.length, page * PS + PS)} من ${L.length}</span><span class="acts"><button class="btn sm" id="pp" ${page ? '' : 'disabled'}>السابق</button><button class="btn sm" id="pn" ${(page + 1) * PS < L.length ? '' : 'disabled'}>التالي</button></span></div>`;
     $('#pp').onclick = () => { page--; draw(); }; $('#pn').onclick = () => { page++; draw(); };
     ON('[data-o]', 'click', b => netDetail(b.dataset.o)); ON('[data-x]', 'click', b => netAct(rows.find(x => x.owner === b.dataset.w), b.dataset.x));
@@ -1517,49 +1551,6 @@ R.nets = async alive => {
 };
 
 // ═════ إدارة الكروت الشاملة — مدير النظام فقط
-R.cards = async alive => {
-  if (!ME || ME.role !== 'super_admin') {
-    V.innerHTML = hero('إدارة الكروت الشاملة', 'هذه الصفحة مخصصة لمدير النظام فقط.', 'card') +
-      '<div class="note bad">لا تملك صلاحية إدارة كل الكروت.</div>';
-    return;
-  }
-  const owners = await rpc('radius_super_owners');
-  if (!alive()) return;
-  const rows = (owners || []).map(o => ({
-    owner: o.owner,
-    name: o.network || o.email || 'شبكة',
-    email: o.email || '',
-    cards: +o.cards || 0,
-    fresh: +o.new || 0,
-    used: +o.used || 0,
-    expired: +o.expired || 0,
-    online: +o.online || 0
-  }));
-  let q = '';
-  V.innerHTML = hero('إدارة الكروت الشاملة', 'مدير النظام يدير كروت كل الشبكات؛ الحذف ينقل الكرت إلى السلة ولا يفصل المتصلين.', 'card', btn('caNets', 'إدارة الشبكات', '', 'net')) +
-    '<div class="tiles">' +
-      tile('t-violet', 'card', fmt(rows.reduce((n, x) => n + x.cards, 0)), 'إجمالي الكروت') +
-      tile('t-blue', 'plus', fmt(rows.reduce((n, x) => n + x.fresh, 0)), 'كروت جديدة') +
-      tile('t-green', 'users', fmt(rows.reduce((n, x) => n + x.used, 0)), 'كروت مستخدمة') +
-      tile('t-red', 'x', fmt(rows.reduce((n, x) => n + x.expired, 0)), 'كروت منتهية') +
-    '</div><div class="panel"><div class="bar"><input id="caQ" placeholder="ابحث باسم الشبكة أو البريد…" style="flex:1"></div><div id="caRows"></div></div>';
-  const draw = () => {
-    const shown = rows.filter(x => !q || (x.name + ' ' + x.email).toLowerCase().includes(q));
-    $('#caRows').innerHTML = table([
-      ['الشبكة', x => '<b>' + esc(x.name) + '</b><div class="ltr" style="color:var(--faint);font-size:12px">' + esc(x.email) + '</div>'],
-      ['الكروت', x => fmt(x.cards)],
-      ['جديدة', x => fmt(x.fresh)],
-      ['مستخدمة', x => fmt(x.used)],
-      ['منتهية', x => fmt(x.expired)],
-      ['متصلون', x => fmt(x.online)],
-      ['الإجراءات', x => '<a class="btn sm b-em" href="#/net/' + encodeURIComponent(x.owner) + '">فتح الكروت</a>']
-    ], shown, 'لا توجد شبكات مطابقة');
-  };
-  $('#caNets').onclick = () => { location.hash = '#/nets'; };
-  $('#caQ').oninput = e => { q = e.target.value.trim().toLowerCase(); draw(); };
-  draw();
-};
-
 async function netAct(n, a) {
   const t = { suspend: ['إيقاف الشبكة', `يُمنع <b>الدخول الجديد</b> لكروت «${esc(n.name)}». المتصلون لا يُفصلون، ولا تُحذف أي بيانات.`, true], reactivate: ['تفعيل الشبكة', `تعود كروت «${esc(n.name)}» للعمل فوراً.`, false], archive: ['أرشفة الشبكة', 'تُوقف وتُخفى من القائمة الافتراضية. كل البيانات تبقى.', true], unarchive: ['إلغاء الأرشفة', 'تعود لحالتها السابقة.', false] }[a];
   if (await confirmBox(t[0], t[1], t[0], t[2], t[2] ? n.name : null)) run(() => rpc('cc_network_set', { p_owner: n.owner, p_action: a }), 'تم');
@@ -1582,12 +1573,13 @@ const RN = { super_admin: 'مدير النظام الأعلى', subscriptions_st
 
 // ═════ 5) NAS
 R.nas = async alive => {
-  const list=await rpc('cc_nas_dashboard_v1');
+  const rawNas=await rpc('cc_nas_dashboard_v1');
   if(!alive())return;
-  if(!Array.isArray(list))throw new Error('بيانات الراوترات غير صالحة');
+  if(!Array.isArray(rawNas))throw new Error('بيانات الراوترات غير صالحة');
+  const list=uniqueBy(rawNas,'id');
   const conflicts=new Set(list.filter(x=>x.dup).map(x=>x.nas_ip)).size+list.filter(x=>x.tunnel?.mismatch).length;
   let q = '', net = '', st = '';
-  const nets = [...new Set(list.map(x => x.network))].sort();
+  const nets = [...new Set(list.map(x => x.network).filter(Boolean))].sort();
   V.innerHTML = hero('إدارة الراوترات (NAS)', 'كل أجهزة MikroTik المرتبطة بخوادم FreeRADIUS عبر كل الشبكات', 'router', btn('nAdd', 'إضافة عنوان مصادقة', 'b-em', 'plus')) +
    `<div class="tiles">${tile('t-green', 'wifi', fmt(list.filter(x => x.online > 0).length), 'متصل الآن')}${tile('t-blue', 'router', fmt(list.length), 'إجمالي الراوترات')}${tile('t-red', 'pause', fmt(list.filter(x => x.paused).length), 'موقوف')}
     ${tile('t-gold', 'clock', fmt(list.filter(x => !x.last_auth || Date.now() - new Date(x.last_auth) > 864e5).length), 'بلا دخول منذ يوم')}${tile('t-violet', 'ban', fmt(conflicts), 'تعارضات')}</div>
@@ -1604,7 +1596,7 @@ R.nas = async alive => {
   $('#xq').oninput = e => { q = e.target.value.trim().toLowerCase(); draw(); }; $('#xn').onchange = e => { net = e.target.value; draw(); }; $('#xs').onchange = e => { st = e.target.value; draw(); }; $('#nAdd').onclick=async()=>{const b=$('#nAdd');b.disabled=true;try{const networks=await rpc('cc_networks');if(alive())nasAddForm(networks);}catch(e){if(alive())toast(e.message,true);}finally{b.disabled=false;}}; draw();
 };
 function nasAddForm(networks) {
-  const choices = (networks || []).filter(x => x && x.owner).map(x => `<option value="${esc(x.owner)}">${esc(x.name || x.email || x.owner)}</option>`).join('');
+  const choices = uniqueBy(networks, 'owner').filter(x => x && x.owner).map(x => `<option value="${esc(x.owner)}">${esc(x.name || x.email || x.owner)}</option>`).join('');
    modal(`<h3>إضافة عنوان مصادقة FreeRADIUS</h3><div class="note">أدخل عنوان الراوتر أو النفق الذي سيرسل طلبات المصادقة، مثل <b class="ltr">10.99.1.119</b>. يجب أن يكون الـ Secret مطابقًا لإعدادات NAS في الراوتر.</div><div class="f2"><div><label>الشبكة</label><select id="na1">${choices || '<option value="">لا توجد شبكة متاحة</option>'}</select></div><div><label>اسم الراوتر</label><input id="na2" placeholder="ALHOSINY NET"></div><div><label>عنوان المصادقة / NAS</label><input id="na3" class="ltr" placeholder="10.99.1.119"></div><div><label>الـ Secret المشترك</label><input id="na4" type="password" class="ltr" autocomplete="new-password"></div><div><label>منفذ CoA/Disconnect</label><input id="na5" class="ltr" type="number" min="1" max="65535" value="1700"></div><div><label>معرّف الراوتر (اختياري)</label><input id="na6" class="ltr" placeholder="يُنشأ تلقائيًا إذا تُرك فارغًا"></div></div><div class="mact"><button class="btn b-em" id="naSave">حفظ العنوان</button><button class="btn" id="naCancel">إلغاء</button></div>`, true);
   $('#naCancel').onclick = close;
    $('#naSave').onclick = () => { const p = { owner: $('#na1').value, name: $('#na2').value.trim(), nas_ip: $('#na3').value.trim(), secret: $('#na4').value, coa_port: +$('#na5').value || 1700, router_id: $('#na6').value.trim() || null }; if (!p.owner || !p.name || !p.nas_ip || !p.secret) { toast('أكمل الشبكة والاسم والعنوان والـ Secret', true); return; } run(() => rpc('cc_nas_add', { p }), 'أُضيف عنوان المصادقة', () => { close(); route(); }); };
@@ -1620,27 +1612,47 @@ function nasForm(n) {
 // ═════ إدارة شبكة واحدة (كروت + باقات) — بصلاحية المدير المركزي عبر rsub_owner_*
 R.net = async alive => {
   const own = R.arg; if (!own) { location.hash = '#/nets'; return; }
-  const [rd, nets, pl] = await Promise.all([rpc('rsub_owner_radius', { p_owner: own }), rpc('cc_networks').catch(() => []), rpc('rsub_owner_plans', { p_owner: own })]); if (!alive()) return;
-  const n = nets.find(x => x.owner === own) || {}, c = rd.cards || {}, t = sessionStorage.getItem('ms_nt') || 'cards';
+  const [rd, nets, planRows] = await Promise.all([rpc('rsub_owner_radius', { p_owner: own }), rpc('cc_networks').catch(() => []), rpc('rsub_owner_plans', { p_owner: own })]); if (!alive()) return;
+  const pl = uniqueBy(planRows,'id');
+  const n = nets.find(x => x.owner === own) || {}, c = rd.cards || {}, t = R.tab === 'plans' ? 'plans' : 'cards';
   V.innerHTML = hero(n.name || 'الشبكة', `${n.email || ''} — ${n.subscription ? 'الاشتراك: ' + n.subscription.status + ' حتى ' + day(n.subscription.ends_at) : ''}`, 'net', `<a class="btn" href="#/nas">‹ الراوترات</a><a class="btn" href="#/nets">الشبكات</a>`) +
     `<div class="tiles">${tile('t-violet', 'card', fmt(c.total) + (rd.limits && rd.limits.max_cards ? ` / ${fmt(rd.limits.max_cards)}` : ''), 'الكروت')}${tile('t-blue', 'plus', fmt(c.new), 'جديدة')}${tile('t-cyan', 'users', fmt(c.used), 'مستخدمة')}${tile('t-red', 'x', fmt(c.expired), 'منتهية')}${tile('t-gold', 'tag', fmt(pl.length), 'الباقات')}${tile('t-green', 'wifi', fmt(rd.online), 'متصل الآن')}</div>` +
     tabs('ntT', [['cards', 'الكروت'], ['plans', 'الباقات']], t) + '<div id="ntB"></div>';
-  $$('#ntT button').forEach(b => b.onclick = () => { sessionStorage.setItem('ms_nt', b.dataset.t); route(); });
+  $$('#ntT button').forEach(b => b.onclick = () => { location.hash = '#/net/' + encodeURIComponent(own) + '/' + b.dataset.t; });
   const B = $('#ntB');
   if (t === 'plans') return netPlans(B, own, pl);
-  const st = { status: '', q: '', plan: '', off: 0 }, sel = new Set(); let rows = [], total = 0;
+  const st = { status: '', q: '', plan: '', off: 0 }, sel = new Set(); let rows = [], total = 0, sequence = 0;
   const SC = { new: ['p-y', 'جديد'], used: ['p-g', 'مستخدم'], expired: ['p-r', 'منتهي'], disabled: ['p-x', 'معطّل'] };
   B.innerHTML = `<div class="panel"><div class="bar">${btn('cGen', 'إضافة كروت', 'b-blue', 'plus')}${btn('cOne', 'كرت واحد', 'b-em', 'plus')}<span class="grow"></span>${btn('cRef', 'تحديث', '', 'refresh')}${btn('cTop', 'رصيد للمحدد (0)', '', 'plus')}${btn('cDel', 'حذف المحدد (0)', 'b-red', 'trash')}</div><div class="bar">${btn('cExport','تصدير المحدد من هذه الصفحة','','down')}${btn('cPrint','طباعة المحدد من هذه الصفحة','','card')}</div>
     <div class="bar"><input id="cq" placeholder="بحث: كرت / ملاحظة / دفعة" style="flex:1"><select id="cp"><option value="">كل الباقات</option>${pl.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>
     <div class="tabs" id="cst">${[['', 'الكل'], ['new', 'جديدة'], ['used', 'مستخدمة'], ['expired', 'منتهية'], ['disabled', 'معطّلة']].map(([k, v]) => `<button data-s="${k}" class="${k === '' ? 'on' : ''}">${v}</button>`).join('')}</div><div id="ct"></div></div>`;
   const upd = () => { $('#cTop').innerHTML = I('plus') + `رصيد للمحدد (${sel.size})`; $('#cDel').innerHTML = I('trash') + `حذف المحدد (${sel.size})`; $('#cTop').disabled = $('#cDel').disabled = !sel.size; };
-  const load = async () => { const r = await rpc('rsub_owner_cards2', { p_owner: own, p_status: st.status || null, p_q: st.q || null, p_plan: st.plan || null, p_limit: 50, p_offset: st.off }); rows = r.rows || []; total = r.total || 0;
+  const load = async () => {
+    const seq = ++sequence;
+    $('#ct').innerHTML = '<div class="skel"></div>';
+    $('#cExport').disabled = $('#cPrint').disabled = true;
+    try {
+    const r = await rpc('rsub_owner_cards2', { p_owner: own, p_status: st.status || null, p_q: st.q || null, p_plan: st.plan || null, p_limit: 50, p_offset: st.off });
+    if (!alive() || seq !== sequence) return;
+    rows = uniqueBy(r.rows, 'id'); total = +r.total || 0;
+    if (!rows.length && st.off && total <= st.off) {
+      st.off = Math.max(0, Math.floor((total - 1) / 50) * 50);
+      return load();
+    }
+    $('#cExport').disabled = $('#cPrint').disabled = !rows.length;
     $('#ct').innerHTML = table([['✓', x => `<input type="checkbox" data-ck="${esc(x.username)}" ${sel.has(x.username) ? 'checked' : ''} style="width:18px;height:18px">`], ['رقم الكرت', x => `<div class="card-number-cell"><b class="ltr card-number-value">${esc(x.username)}</b><button class="btn sm card-copy" data-copy-card="${esc(x.username)}" title="نسخ رقم الكرت">نسخ</button></div>${x.password && x.password !== x.username ? `<div class="ltr" style="color:var(--faint);font-size:12px">كلمة السر: ${esc(x.password)}</div>` : ''}`], ['الباقة', x => esc(x.plan_name || '—')], ['الحالة', x => pill(...(SC[x.status] || ['p-x', x.status]))], ['السعر', x => fmt(x.price)], ['المتبقي', x => x.valid_left_days != null ? fmt(x.valid_left_days) + ' يوم' : '—'], ['أول دخول', x => x.first_login ? dt(x.first_login) : '—'], ['الدفعة', x => `<span class="ltr" style="font-size:12px">${esc(x.batch || '')}</span>`], ['ملاحظة', x => esc(x.note || '—')], ['', (x, i) => `<button class="btn sm" data-ed="${i}">تعديل</button>`]], rows, 'لا توجد كروت') +
-      `<div class="pager"><span>${fmt(st.off + 1)}–${fmt(st.off + rows.length)} من ${fmt(total)}</span><span class="acts"><button class="btn sm" id="cpv" ${st.off ? '' : 'disabled'}>السابق</button><button class="btn sm" id="cnx" ${st.off + 50 < total ? '' : 'disabled'}>التالي</button></span></div>`;
+      `<div class="pager"><span>${fmt(rows.length ? st.off + 1 : 0)}–${fmt(st.off + rows.length)} من ${fmt(total)}</span><span class="acts"><button class="btn sm" id="cpv" ${st.off ? '' : 'disabled'}>السابق</button><button class="btn sm" id="cnx" ${st.off + 50 < total ? '' : 'disabled'}>التالي</button></span></div>`;
     $$('[data-ck]', B).forEach(b => b.onchange = () => { b.checked ? sel.add(b.dataset.ck) : sel.delete(b.dataset.ck); upd(); });
     $$('[data-copy-card]', B).forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copyCard); toast('تم نسخ رقم الكرت'); } catch { toast('رقم الكرت: ' + b.dataset.copyCard, true); } });
     $('#cpv').onclick = () => { st.off -= 50; load(); }; $('#cnx').onclick = () => { st.off += 50; load(); };
-    $$('[data-ed]', B).forEach(b => b.onclick = () => edit(rows[b.dataset.ed])); };
+    $$('[data-ed]', B).forEach(b => b.onclick = () => edit(rows[b.dataset.ed]));
+    } catch (e) {
+      if (!alive() || seq !== sequence) return;
+      rows = [];
+      $('#ct').innerHTML = '<div class="note bad">'+esc(e.message)+' '+btn('retryCards','إعادة المحاولة')+'</div>';
+      $('#retryCards').onclick = load;
+    }
+  };
   const edit = x => { modal(`<h3>تعديل الكرت <span class="ltr card-number-title">${esc(x.username)}</span></h3><div class="card-number-editor"><label>رقم الكرت</label><div class="card-number-row"><input id="e0" class="ltr" value="${esc(x.username)}" maxlength="64"><button class="btn sm" id="e0copy" type="button">نسخ</button></div></div><div class="f2"><div><label>الباقة</label><select id="e1">${pl.map(p => `<option value="${p.id}" ${p.id === x.plan_id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div><div><label>كلمة السر (فارغ = بدون تغيير)</label><input id="e2" class="ltr"></div></div><label>ملاحظة</label><input id="e3" value="${esc(x.note || '')}">
       <div class="sw"><span>معطّل</span><input type="checkbox" class="tg" id="e4" ${x.status === 'disabled' ? 'checked' : ''}></div><div class="sw"><span>فك ربط الجهاز (MAC)</span><input type="checkbox" class="tg" id="e5"></div><div class="sw"><span>إعادة الكرت جديداً (يُصفَّر الاستهلاك)</span><input type="checkbox" class="tg" id="e6"></div>
       <div class="mact"><button class="btn b-em" id="es">حفظ</button><button class="btn" id="ex">إلغاء</button></div>`);
@@ -1655,16 +1667,18 @@ R.net = async alive => {
   $('#cTop').onclick = () => { modal(`<h3>رصيد لـ ${fmt(sel.size)} كرت</h3><div class="f3"><div><label>ميجابايت</label><input id="t1" type="number" value="0"></div><div><label>دقائق</label><input id="t2" type="number" value="0"></div><div><label>أيام</label><input id="t3" type="number" value="0"></div><div><label>السعر</label><input id="t4" type="number" value="0"></div></div><label>ملاحظة</label><input id="t5"><div class="mact"><button class="btn b-em" id="ts">إضافة الرصيد</button><button class="btn" id="tx">إلغاء</button></div>`);
     $('#tx').onclick = close; $('#ts').onclick = () => run(() => rpc('rsub_owner_card_topup', { p_owner: own, p_usernames: [...sel], p_mb: +$('#t1').value, p_minutes: +$('#t2').value, p_days: +$('#t3').value, p_price: +$('#t4').value, p_note: $('#t5').value || null }), 'أُضيف الرصيد', () => { close(); sel.clear(); upd(); load(); }); };
   $('#cDel').onclick = async () => { if (await confirmBox('حذف الكروت المحددة', `${fmt(sel.size)} كرت تُنقل إلى سلة المحذوفات ويمكن استرجاعها. المتصلون بها لا يُفصلون.`, 'حذف', true)) run(() => rpc('rsub_owner_cards_remove', { p_owner: own, p_usernames: [...sel] }), 'حُذفت', () => { sel.clear(); upd(); load(); }); };
-  $('#cRef').onclick = () => load(); $('#cq').onkeydown = e => { if (e.key === 'Enter') { st.q = e.target.value.trim(); st.off = 0; load(); } };
-  $('#cp').onchange = e => { st.plan = e.target.value; st.off = 0; load(); };
-  $$('#cst button').forEach(b => b.onclick = () => { $$('#cst button').forEach(x => x.classList.toggle('on', x === b)); st.status = b.dataset.s; st.off = 0; load(); });
+  const changeFilter = () => { sel.clear(); upd(); st.off = 0; load(); };
+  $('#cRef').onclick = () => { sel.clear(); upd(); load(); };
+  $('#cq').onkeydown = e => { if (e.key === 'Enter') { st.q = e.target.value.trim(); changeFilter(); } };
+  $('#cp').onchange = e => { st.plan = e.target.value; changeFilter(); };
+  $$('#cst button').forEach(b => b.onclick = () => { $$('#cst button').forEach(x => x.classList.toggle('on', x === b)); st.status = b.dataset.s; changeFilter(); });
   $('#cExport').onclick = () => operations.exportCards(rows.filter(x=>sel.has(x.username)));
   $('#cPrint').onclick = () => operations.printCards(rows.filter(x=>sel.has(x.username)));
   upd(); await load();
 };
-function netPlans(B, own, pl) {
+function netPlans(B, own, pl, allowDelete = true) {
   B.innerHTML = `<div class="panel"><h3>${I('tag')}باقات الشبكة<span class="r">${btn('npAdd', 'إضافة باقة', 'b-em sm', 'plus')}</span></h3>` + table([['الباقة', p => `<b>${esc(p.name)}</b>`], ['السرعة (تنزيل/رفع)', p => `<span class="ltr">${esc(p.rate_down || '∞')} / ${esc(p.rate_up || '∞')}</span>`], ['المدة', p => p.validity_days ? p.validity_days + ' يوم' : '—'], ['وقت الاستخدام', p => p.uptime_minutes ? fmt(p.uptime_minutes) + ' د' : 'غير محدود'], ['البيانات', p => p.data_mb ? fmt(p.data_mb) + ' MB' : 'غير محدود'], ['الأجهزة', p => fmt(p.shared_users)], ['السعر', p => fmt(p.price)], ['الكروت', p => `${fmt(p.cards)} (${fmt(p.cards_used)} مستخدمة)`], ['الحالة', p => p.active ? pill('p-g', 'نشطة') : pill('p-r', 'موقوفة')],
-    ['', (p, i) => `<div class="acts"><button class="btn sm" data-e="${i}">تعديل</button><button class="btn sm ${p.active ? 'b-gold' : 'b-em'}" data-a="${i}">${p.active ? 'إيقاف' : 'تفعيل'}</button><button class="btn sm b-red" data-d="${i}">حذف</button></div>`]], pl, 'لا توجد باقات') + '</div>';
+    ['', (p, i) => `<div class="acts"><button class="btn sm" data-e="${i}">تعديل</button><button class="btn sm ${p.active ? 'b-gold' : 'b-em'}" data-a="${i}">${p.active ? 'إيقاف' : 'تفعيل'}</button>${allowDelete ? `<button class="btn sm b-red" data-d="${i}">حذف</button>` : ''}</div>`]], pl, 'لا توجد باقات') + '</div>';
   const form = p => { p = p || { active: true, shared_users: 1, service: 'hotspot' };
     modal(`<h3>${p.id ? 'تعديل' : 'إضافة'} باقة</h3><div class="note warn">التعديل يُطبَّق على الكروت عند دخولها التالي. المتصلون لا يُفصلون.</div><div class="f3"><div><label>الاسم</label><input id="n1" value="${esc(p.name || '')}"></div><div><label>السعر</label><input id="n2" type="number" value="${p.price ?? 0}"></div><div><label>الأجهزة المشتركة</label><input id="n3" type="number" value="${p.shared_users ?? 1}"></div>
      <div><label>سرعة التنزيل (مثل 4M)</label><input id="n4" class="ltr" value="${esc(p.rate_down || '')}"></div><div><label>سرعة الرفع</label><input id="n5" class="ltr" value="${esc(p.rate_up || '')}"></div><div><label>المدة (يوم)</label><input id="n6" type="number" value="${p.validity_days ?? ''}"></div>
@@ -1831,22 +1845,43 @@ function dbArPk(pk) {
 }
 
 async function dbBrowse(B, alive) {
-  const T = await rpc('dbm_tables'); if (!alive()) return; const st = { t: sessionStorage.getItem('ms_tbl') || 'radius_nas', q: '', col: '', off: 0 };
+  const T = uniqueBy(await rpc('dbm_tables'), 't').filter(x => x.t && Array.isArray(x.cols));
+  if (!alive()) return;
+  if (!T.length) { B.innerHTML = '<div class="empty">لا توجد جداول متاحة لهذا الحساب</div>'; return; }
+  const saved = sessionStorage.getItem('ms_tbl');
+  let sequence = 0;
+  const st = { t: T.find(x => x.t === saved)?.t || T.find(x => x.t === 'radius_nas')?.t || T[0].t, q: '', col: '', off: 0 };
   B.innerHTML = `<div class="panel"><div class="bar"><select id="bt">${[...T].sort((a, b) => a.t.localeCompare(b.t)).map(x => `<option ${x.t === st.t ? 'selected' : ''} value="${esc(x.t)}">${esc(dbArTable(x.t))}</option>`).join('')}</select><select id="bc"></select><input id="bq" placeholder="ابحث في بيانات الجدول"><button class="btn" id="bg">بحث</button><button class="btn sm" id="bp">‹</button><button class="btn sm" id="bn">›</button><span id="bi" style="color:var(--dim);font-size:12px"></span></div><div id="bo"></div></div>`;
-  const load = async () => { const meta = T.find(x => x.t === st.t); $('#bc').innerHTML = '<option value="">جميع الحقول النصية</option>' + meta.cols.filter(c => !c.m).map(c => `<option value="${esc(c.n)}" ${c.n === st.col ? 'selected' : ''}>${esc(dbArColumn(c.n))}</option>`).join('');
-    const r = await rpc('dbm_rows', { p_table: st.t, p_q: st.q || null, p_col: st.col || null, p_limit: 50, p_offset: st.off }), rows = r.rows || [], pk = r.pk || [];
+  const load = async () => { const seq = ++sequence; $('#bo').innerHTML = '<div class="skel"></div>'; const meta = T.find(x => x.t === st.t); $('#bc').innerHTML = '<option value="">جميع الحقول النصية</option>' + meta.cols.filter(c => !c.m).map(c => `<option value="${esc(c.n)}" ${c.n === st.col ? 'selected' : ''}>${esc(dbArColumn(c.n))}</option>`).join('');
+    const tableName = st.t;
+    $('#bp').disabled = $('#bn').disabled = true;
+    let r;
+    try { r = await rpc('dbm_rows', { p_table: tableName, p_q: st.q || null, p_col: st.col || null, p_limit: 50, p_offset: st.off }); }
+    catch (e) {
+      if (alive() && seq === sequence) {
+        $('#bo').innerHTML = '<div class="note bad">'+esc(e.message)+'</div>';
+        $('#bp').disabled = st.off === 0;
+        $('#bi').textContent = '';
+      }
+      return;
+    }
+    const rows = r.rows || [], pk = r.pk || [];
+    if (!alive() || seq !== sequence) return;
     const show = (x, k='') => x == null ? '<span style="color:var(--faint)">غير محدد</span>' : esc(dbArDisplay(x,k)).slice(0, 160), pkOf = x => Object.fromEntries(pk.map(k => [k, x[k]]));
     $('#bo').innerHTML = table([...meta.cols.map(c => [dbArColumn(c.n), x => `<span class="ltr" style="font-size:12px">${show(x[c.n], c.n)}</span>`]), ...(r.readonly ? [] : [['', (x, i) => `<div class="acts"><button class="btn sm" data-ed="${i}">✎</button><button class="btn sm b-red" data-dl="${i}">🗑</button></div>`]])], rows);
-    $('#bi').textContent = `${r.total != null ? fmt(r.total) + ' صف' : 'نتائج كثيرة'} • ${st.off + 1}–${st.off + rows.length}${r.readonly ? ' • عرض فقط' : ''}`;
-    $$('[data-dl]', B).forEach(b => b.onclick = async () => { const x = rows[b.dataset.dl], d = await rpc('dbm_row_delete', { p_table: st.t, p_pk: pkOf(x), p_dry: true }), casc = (d.refs || []).filter(z => z.on_delete === 'c').map(z => z.t);
-      if (await confirmBox('حذف صف', `<span class="ltr">${esc(dbArTable(st.t))} ${esc(dbArPk(pkOf(x)))}</span>${casc.length ? `<br>⚠️ يُحذف معه من: ${esc(casc.map(dbArTable).join('، '))} (لا يُرجَع)` : ''}`, 'حذف', true)) run(() => rpc('dbm_row_delete', { p_table: st.t, p_pk: pkOf(x), p_dry: false }), 'حُذف', load); });
+    $('#bp').disabled = !st.off;
+    $('#bn').disabled = r.total == null ? rows.length < 50 : st.off + rows.length >= r.total;
+    $('#bi').textContent = `${r.total != null ? fmt(r.total) + ' صف' : 'نتائج كثيرة'} • ${rows.length ? st.off + 1 : 0}–${st.off + rows.length}${r.readonly ? ' • عرض فقط' : ''}`;
+    $$('[data-dl]', B).forEach(b => b.onclick = async () => { const x = rows[b.dataset.dl], d = await rpc('dbm_row_delete', { p_table: tableName, p_pk: pkOf(x), p_dry: true }), casc = (d.refs || []).filter(z => z.on_delete === 'c').map(z => z.t);
+      if (!alive() || seq !== sequence) return;
+      if (await confirmBox('حذف صف', `<span class="ltr">${esc(dbArTable(tableName))} ${esc(dbArPk(pkOf(x)))}</span>${casc.length ? `<br>⚠️ يُحذف معه من: ${esc(casc.map(dbArTable).join('، '))} (لا يُرجَع)` : ''}`, 'حذف', true)) run(() => rpc('dbm_row_delete', { p_table: tableName, p_pk: pkOf(x), p_dry: false }), 'حُذف', load); });
     $$('[data-ed]', B).forEach(b => b.onclick = () => { const x = rows[b.dataset.ed];
-      modal(`<h3>تعديل صف</h3><div class="ltr" style="color:var(--dim)">${esc(dbArTable(st.t))} ${esc(dbArPk(pkOf(x)))}</div>${meta.cols.map(c => `<label>${esc(dbArColumn(c.n))} <small style="color:var(--faint)">(${esc(dbArType(c.t))})</small></label>${pk.includes(c.n) || c.m ? `<div class="ltr" style="color:var(--faint)">${c.m ? '•••• (سري)' : esc(dbArDisplay(x[c.n], c.n))}</div>` : `<input data-c="${esc(c.n)}" value="${esc(x[c.n] == null ? '' : typeof x[c.n] === 'object' ? JSON.stringify(x[c.n]) : String(x[c.n]))}" dir="auto">`}`).join('')}<div class="mact"><button class="btn b-em" id="es">حفظ</button><button class="btn" id="ex">إلغاء</button></div>`, true);
+      modal(`<h3>تعديل صف</h3><div class="ltr" style="color:var(--dim)">${esc(dbArTable(tableName))} ${esc(dbArPk(pkOf(x)))}</div>${meta.cols.map(c => `<label>${esc(dbArColumn(c.n))} <small style="color:var(--faint)">(${esc(dbArType(c.t))})</small></label>${pk.includes(c.n) || c.m ? `<div class="ltr" style="color:var(--faint)">${c.m ? '•••• (سري)' : esc(dbArDisplay(x[c.n], c.n))}</div>` : `<input data-c="${esc(c.n)}" value="${esc(x[c.n] == null ? '' : typeof x[c.n] === 'object' ? JSON.stringify(x[c.n]) : String(x[c.n]))}" dir="auto">`}`).join('')}<div class="mact"><button class="btn b-em" id="es">حفظ</button><button class="btn" id="ex">إلغاء</button></div>`, true);
       $('#ex').onclick = close;
       $('#es').onclick = () => { const set = {}; $$('#mbox [data-c]').forEach(i => { const c = meta.cols.find(z => z.n === i.dataset.c), o = x[c.n], ov = o == null ? '' : typeof o === 'object' ? JSON.stringify(o) : String(o); if (i.value !== ov) { let v = i.value; if (v === '' && !/text|char/.test(c.t)) v = null; else if (/json/.test(c.t) && v) { try { v = JSON.parse(v); } catch (e) { } } else if (c.t === 'boolean') v = v === 'true'; set[c.n] = v; } });
-        if (!Object.keys(set).length) return toast('لم يتغير شيء'); run(() => rpc('dbm_row_update', { p_table: st.t, p_pk: pkOf(x), p_set: set }), 'حُفظ — قابل للتراجع', () => { close(); load(); }); }; });
+        if (!Object.keys(set).length) return toast('لم يتغير شيء'); run(() => rpc('dbm_row_update', { p_table: tableName, p_pk: pkOf(x), p_set: set }), 'حُفظ — قابل للتراجع', () => { close(); load(); }); }; });
   };
-  $('#bt').onchange = e => { st.t = e.target.value; sessionStorage.setItem('ms_tbl', st.t); st.off = 0; st.q = ''; st.col = ''; load().catch(x => toast(x.message, true)); };
+  $('#bt').onchange = e => { st.t = e.target.value; $('#bq').value = ''; sessionStorage.setItem('ms_tbl', st.t); st.off = 0; st.q = ''; st.col = ''; load().catch(x => toast(x.message, true)); };
   $('#bg').onclick = () => { st.q = $('#bq').value.trim(); st.col = $('#bc').value; st.off = 0; load().catch(x => toast(x.message, true)); };
   $('#bp').onclick = () => { if (st.off) { st.off = Math.max(0, st.off - 50); load(); } }; $('#bn').onclick = () => { st.off += 50; load(); }; await load();
 }
@@ -1861,7 +1896,7 @@ R.backup = async alive => {
      ['الإجراءات', x => `<div class="acts"><button class="btn sm b-blue" data-dl="${x.id}">${I('down')}تنزيل</button><button class="btn sm b-gold" data-rs="${x.id}">استعادة</button><button class="btn sm b-red" data-del="${x.id}">حذف</button></div>`]], items, 'لا توجد نسخ'))}
     ${panel('الجدولة', 'clock', `<div class="sw"><span>نسخة يومية تلقائية (03:00)</span><input type="checkbox" class="tg" id="bDaily" ${b.daily_enabled ? 'checked' : ''}></div><div class="note warn" style="margin-top:10px">النسخ محفوظة داخل Supabase نفسه. نزّل ملفاً دورياً واحفظه خارج الخادم.</div>`)}</div>`;
   $('#bNow').onclick = () => run(() => rpc('bkp_snap_create'), 'أُنشئت النسخة');
-  $('#bDaily').onchange = e => run(() => rpc('bkp_snap_daily_set', { p_enabled: e.target.checked }), 'حُفظ');
+  bindSwitch('#bDaily', checked => rpc('bkp_snap_daily_set', { p_enabled: checked }));
   ON('[data-del]', 'click', async x => { if (await confirmBox('حذف النسخة', 'حذف نهائي لهذه النسخة.', 'حذف', true)) run(() => rpc('bkp_snap_delete', { p_id: x.dataset.del }), 'حُذفت'); });
   ON('[data-dl]', 'click', x => run(() => rpc('bkp_snap_get', { p_id: x.dataset.dl }), null, d => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(d)], { type: 'application/json' })); a.download = 'mikroshamel-backup-' + x.dataset.dl.slice(0, 8) + '.json'; a.click(); toast('نُزّل الملف'); }));
   ON('[data-rs]', 'click', async x => {
@@ -1951,20 +1986,13 @@ R.plans = async alive => {
     ON('[data-a]', 'click', b => { const p = pl[b.dataset.a]; run(() => rpc('rsub_plan_set_active', { p_code: p.code, p_active: !p.active }), 'تم'); });
     ON('[data-d]', 'click', async b => { const p = pl[b.dataset.d]; if (await confirmBox('حذف الباقة', `${esc(p.name_ar)} — تُرفض إذا كانت مستخدمة في اشتراكات.`, 'حذف', true)) run(() => rpc('rsub_plan_delete', { p_code: p.code }), 'حُذفت'); });
   } else {
-    const nets = await rpc('cc_networks'); if (!alive()) return; const own = sessionStorage.getItem('ms_pn') || (nets[0] && nets[0].owner);
-    B.innerHTML = `<div class="panel"><div class="bar"><label style="margin:0">الشبكة</label><select id="pn">${nets.map(n => `<option value="${n.owner}" ${n.owner === own ? 'selected' : ''}>${esc(n.name)}</option>`).join('')}</select>${btn('npAdd', 'إضافة باقة', 'b-em', 'plus')}</div><div id="np"></div></div>`;
+    const nets = uniqueBy(await rpc('cc_networks'), 'owner'); if (!alive()) return; const own = nets.find(n => n.owner === sessionStorage.getItem('ms_pn'))?.owner || nets[0]?.owner;
+    if (!own) { B.innerHTML = '<div class="empty">لا توجد شبكات متاحة</div>'; return; }
+    B.innerHTML = `<div class="panel"><div class="bar"><label style="margin:0">الشبكة</label><select id="pn">${nets.map(n => `<option value="${n.owner}" ${n.owner === own ? 'selected' : ''}>${esc(n.name)}</option>`).join('')}</select></div><div id="np"></div></div><div id="planList"></div>`;
     $('#pn').onchange = e => { sessionStorage.setItem('ms_pn', e.target.value); route(); };
-    const pl = own ? await rpc('rsub_owner_plans', { p_owner: own }) : []; if (!alive()) return;
-    $('#np').innerHTML = `<div class="tiles">${tile('t-violet', 'tag', fmt(pl.length), 'الباقات')}${tile('t-green', 'play', fmt(pl.filter(p => p.active).length), 'نشطة')}${tile('t-blue', 'card', fmt(pl.reduce((a, p) => a + (+p.cards || 0), 0)), 'الكروت')}${tile('t-cyan', 'users', fmt(pl.reduce((a, p) => a + (+p.cards_used || 0), 0)), 'مستخدمة')}</div>` +
-      table([['الباقة', p => `<b>${esc(p.name)}</b>`], ['السرعة (تنزيل/رفع)', p => `<span class="ltr">${esc(p.rate_down || '∞')} / ${esc(p.rate_up || '∞')}</span>`], ['المدة', p => p.validity_days ? p.validity_days + ' يوم' : '—'], ['وقت الاستخدام', p => p.uptime_minutes ? fmt(p.uptime_minutes) + ' د' : 'غير محدود'], ['البيانات', p => p.data_mb ? fmt(p.data_mb) + ' MB' : 'غير محدود'], ['الأجهزة', p => fmt(p.shared_users)], ['السعر', p => fmt(p.price)], ['الكروت', p => `${fmt(p.cards)} (${fmt(p.cards_used)} مستخدمة)`], ['الحالة', p => p.active ? pill('p-g', 'نشطة') : pill('p-r', 'موقوفة')],
-        ['', (p, i) => `<div class="acts"><button class="btn sm" data-e="${i}">تعديل</button><button class="btn sm ${p.active ? 'b-gold' : 'b-em'}" data-a="${i}">${p.active ? 'إيقاف' : 'تفعيل'}</button></div>`]], pl, 'لا توجد باقات');
-    const form = p => { p = p || { active: true, shared_users: 1, service: 'hotspot' };
-      modal(`<h3>${p.id ? 'تعديل' : 'إضافة'} باقة شبكة</h3><div class="note warn">تعديل الباقة يطبَّق على الكروت عند دخولها التالي. الكروت المتصلة لا تُفصل.</div><div class="f3"><div><label>الاسم</label><input id="n1" value="${esc(p.name || '')}"></div><div><label>السعر</label><input id="n2" type="number" value="${p.price ?? 0}"></div><div><label>الأجهزة المشتركة</label><input id="n3" type="number" value="${p.shared_users ?? 1}"></div>
-       <div><label>سرعة التنزيل (مثل 4M)</label><input id="n4" class="ltr" value="${esc(p.rate_down || '')}"></div><div><label>سرعة الرفع</label><input id="n5" class="ltr" value="${esc(p.rate_up || '')}"></div><div><label>المدة (يوم)</label><input id="n6" type="number" value="${p.validity_days ?? ''}"></div>
-       <div><label>وقت الاستخدام (دقيقة)</label><input id="n7" type="number" value="${p.uptime_minutes ?? ''}"></div><div><label>البيانات (MB)</label><input id="n8" type="number" value="${p.data_mb ?? ''}"></div><div><label>الخدمة</label><select id="n9"><option ${p.service === 'hotspot' ? 'selected' : ''}>hotspot</option><option ${p.service === 'ppp' ? 'selected' : ''}>ppp</option></select></div></div>
-       <div class="sw"><span>نشطة</span><input type="checkbox" class="tg" id="n10" ${p.active ? 'checked' : ''}></div><div class="mact"><button class="btn b-em" id="ns">حفظ</button><button class="btn" id="nx">إلغاء</button></div>`, true);
-      $('#nx').onclick = close; $('#ns').onclick = () => run(() => rpc('rsub_owner_plan_save', { p_owner: own, p: { id: p.id, name: $('#n1').value, price: $('#n2').value, shared_users: $('#n3').value, rate_down: $('#n4').value, rate_up: $('#n5').value, validity_days: $('#n6').value, uptime_minutes: $('#n7').value, data_mb: $('#n8').value, service: $('#n9').value, active: $('#n10').checked } }), 'حُفظت', () => { close(); route(); }); };
-    $('#npAdd').onclick = () => form(null); ON('[data-e]', 'click', b => form(pl[b.dataset.e])); ON('[data-a]', 'click', b => { const p = pl[b.dataset.a]; run(() => rpc('rsub_owner_plan_save', { p_owner: own, p: { id: p.id, active: !p.active } }), 'تم'); });
+    const pl = uniqueBy(await rpc('rsub_owner_plans', { p_owner: own }), 'id'); if (!alive()) return;
+    $('#np').innerHTML = `<div class="tiles">${tile('t-violet', 'tag', fmt(pl.length), 'الباقات')}${tile('t-green', 'play', fmt(pl.filter(p => p.active).length), 'نشطة')}${tile('t-blue', 'card', fmt(pl.reduce((a, p) => a + (+p.cards || 0), 0)), 'الكروت')}${tile('t-cyan', 'users', fmt(pl.reduce((a, p) => a + (+p.cards_used || 0), 0)), 'مستخدمة')}</div>`;
+    netPlans($('#planList'), own, pl, false);
   }
 };
 
@@ -2088,28 +2116,34 @@ const GH_KEY = 'ms_github_repo';
 const ghRepo = () => { try { return localStorage.getItem(GH_KEY) || ''; } catch (e) { return ''; } };
 const ghValid = u => /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/?$/.test(u);
 R.settings = async alive => {
-  const [rs, o, sz, bi] = await Promise.all([rest('rsub_settings?select=key,value'), rpc('cc_overview'), rpc('radius_super_db_size', { p_days: 7 }).catch(() => ({})), rpc('radius_backup_info').catch(() => ({}))]); if (!alive()) return;
+  const [rs, o, sz] = await Promise.all([rest('rsub_settings?select=key,value'), rpc('cc_overview'), rpc('radius_super_db_size', { p_days: 7 }).catch(() => ({}))]); if (!alive()) return;
   const S2 = Object.fromEntries((rs || []).map(x => [x.key, x.value])), F = o.feature || {};
   V.innerHTML = hero('إعدادات النظام', 'الإعدادات العامة للاشتراكات، القاعدة، والميزات', 'sliders') +
    `<div class="grid g3">${panel('الفترة التجريبية للشبكات الجديدة', 'clock', `<div class="sw"><span>تفعيل الفترة التجريبية</span><input type="checkbox" class="tg" id="trE" ${S2.trial_enabled === true || S2.trial_enabled === 'true' ? 'checked' : ''}></div><label>عدد الأيام</label><div class="acts"><input id="trD" type="number" value="${esc(S2.trial_days ?? 7)}"><button class="btn b-em" id="trS">حفظ</button></div>`)}
     ${panel('حد مساحة قاعدة البيانات', 'db', `<div class="kv"><span>المستخدم</span><b>${bytes(sz.bytes)}</b><span>الحد الحالي</span><b>${bytes(sz.limit)}</b></div><label>الحد (MB) — Pro = 8192</label><div class="acts"><input id="dbL" type="number" value="${Math.round((sz.limit || 0) / 1048576)}"><button class="btn b-em" id="dbS">حفظ</button></div>`)}
-    ${panel('الميزات', 'bolt', `<div class="sw"><span>IP Pools (إعداد فقط)</span><input type="checkbox" class="tg" id="fP" ${F.ip_pools_enabled === true ? 'checked' : ''}></div><div class="sw"><span>دفع الإعدادات للخوادم عبر الوكيل</span><input type="checkbox" class="tg" id="fA" ${F.agent_config_push === true ? 'checked' : ''}></div><div class="sw"><span>الخادم الاحتياطي في الراوترات</span><input type="checkbox" class="tg" id="fB" ${bi.enabled ? 'checked' : ''}></div>
+    ${panel('الميزات', 'bolt', `${ME.role === 'super_admin' ? '<a class="btn sm" href="#/ip">إدارة مجموعات العناوين</a>' : ''}<div class="sw"><span>دفع الإعدادات للخوادم عبر الوكيل</span><input type="checkbox" class="tg" id="fA" ${F.agent_config_push === true ? 'checked' : ''}></div><a class="btn sm" href="#/radius">إعداد الخادم الاحتياطي</a>
       <div class="note warn" style="margin-top:10px">«دفع الإعدادات» لا يعمل قبل تحديث shamel-agent (المرحلة 4).</div>`)}</div>
     <div class="grid g2" style="margin-top:14px">${panel('الصيانة', 'gear', `<div class="note">تشغيل مهام صيانة الاشتراكات (انتهاء المدد، التنبيهات) يدوياً. آمن ويُشغَّل تلقائياً أيضاً.</div>${btn('mRun', 'تشغيل الصيانة الآن', 'b-blue', 'refresh')}`)}
     ${panel('معلومات النظام', 'srv', `<div class="kv"><span>الإصدار</span><b>${VER}</b><span>المشروع</span><b>${esc(SB.replace('https://', '').split('.')[0])}</b><span>المستخدم</span><b>${esc(S.email || '')}</b><span>آخر تحديث للبيانات</span><b>${dt(o.now)}</b></div>`)}</div>
     <div class="grid g2" style="margin-top:14px">${panel('مستودع GitHub', 'clip', `<div class="note">احفظ رابط مستودع المشروع بعد ربطه بـ GitHub لتسهيل الوصول إليه لاحقاً. يُحفظ على هذا الجهاز فقط.</div><label>رابط المستودع</label><div class="acts"><input id="ghU" type="url" dir="ltr" placeholder="https://github.com/user/repo" value="${esc(ghRepo())}"><button class="btn b-em" id="ghS">حفظ</button></div><div class="acts" id="ghL" style="margin-top:8px${ghRepo() ? '' : ';display:none'}"><a class="btn b-blue" id="ghO" href="${esc(ghRepo())}" target="_blank" rel="noopener">فتح المستودع</a><button class="btn" id="ghC">مسح</button></div>`)}</div>`;
-  $('#trS').onclick = async () => { await run(() => rpc('rsub_setting_set', { p_key: 'trial_enabled', p_value: $('#trE').checked }), null, () => { }); run(() => rpc('rsub_setting_set', { p_key: 'trial_days', p_value: +$('#trD').value }), 'حُفظ'); };
+  $('#trS').onclick = () => {
+    const enabled = $('#trE').checked, days = +$('#trD').value;
+    if (!Number.isInteger(days) || days < 1) return toast('أدخل عدد أيام صحيحًا أكبر من صفر', true);
+    run(async () => {
+      await rpc('rsub_setting_set', {p_key:'trial_days', p_value:days});
+      try { await rpc('rsub_setting_set', {p_key:'trial_enabled', p_value:enabled}); }
+      catch (e) { throw new Error('حُفظ عدد الأيام فقط. ' + e.message); }
+    }, 'حُفظ');
+  };
   $('#dbS').onclick = () => run(() => rpc('radius_super_db_limit', { p_mb: +$('#dbL').value }), 'حُفظ');
-  $('#fP').onchange = e => run(() => rpc('cc_setting_set', { p_key: 'ip_pools_enabled', p_val: e.target.checked }), 'حُفظ');
-  $('#fA').onchange = e => run(() => rpc('cc_setting_set', { p_key: 'agent_config_push', p_val: e.target.checked }), 'حُفظ');
-  $('#fB').onchange = e => run(() => rpc('radius_super_set_backup', { p_on: e.target.checked }), 'حُفظ');
+  bindSwitch('#fA', checked => rpc('cc_setting_set', { p_key: 'agent_config_push', p_val: checked }));
   $('#mRun').onclick = () => run(() => rpc('rsub_run_maintenance'), 'تمت الصيانة');
   $('#ghS').onclick = () => { const u = $('#ghU').value.trim().replace(/\.git$/, ''); if (u && !ghValid(u)) { toast('أدخل رابط مستودع GitHub صحيحاً مثل https://github.com/user/repo', true); return; } try { u ? localStorage.setItem(GH_KEY, u) : localStorage.removeItem(GH_KEY); } catch (e) { } $('#ghL').style.display = u ? '' : 'none'; if (u) $('#ghO').href = u; toast(u ? 'حُفظ رابط المستودع' : 'مُسح الرابط'); };
   $('#ghC').onclick = () => { try { localStorage.removeItem(GH_KEY); } catch (e) { } $('#ghU').value = ''; $('#ghL').style.display = 'none'; toast('مُسح الرابط'); };
 };
 
 // ───── boot
-function logout(){sessionEpoch++;tok++;ME=null;S=null;refreshEntry=null;actionBusy=false;clearTimeout(status.t);sessionStorage.removeItem(SK);close();$('#view').replaceChildren();$('#app').classList.add('hide');$('#login').classList.remove('hide');}
+function logout(){sessionEpoch++;tok++;ME=null;S=null;refreshEntry=null;actionBusy=false;reads.clear();clearTimeout(R.t);clearTimeout(status.t);sessionStorage.removeItem(SK);close();$('#side').replaceChildren();$('#view').replaceChildren();$('#app').classList.add('hide');$('#login').classList.remove('hide');}
 async function enter() {
   const epoch=sessionEpoch;
   const p = await rpc('rsub_my_perms', { p_network: null }), cp = p.central_perms || [];
@@ -2121,7 +2155,7 @@ async function enter() {
 async function status(){
   if(!S||!ME)return;
   const epoch=sessionEpoch,s=$('#sys');
-  try{const o=await rpc('cc_overview');if(epoch!==sessionEpoch||!S)return;const n=o.nodes||[],ok=n.some(x=>x.age!=null&&x.age<180&&(x.info||{}).radius==='active');s.classList.toggle('bad',!ok);s.querySelector('span').textContent=ok?'النظام يعمل':'تحقق من الخوادم';
+  try{const o=await rpc('cc_overview');if(epoch!==sessionEpoch||!S)return;const n=Array.isArray(o.nodes)&&o.nodes.length?o.nodes:Array.isArray(o.servers)?o.servers.filter(x=>!x.deleted_at):[],ok=n.some(x=>x.age!=null&&x.age<180&&(x.info||{}).radius==='active');s.classList.toggle('bad',!ok);s.querySelector('span').textContent=ok?'النظام يعمل':'تحقق من الخوادم';
     const nt=await rpc('rsub_notifications_list',{p_unread_only:true});if(epoch!==sessionEpoch||!S)return;const b=$('#bellN');b.textContent=nt.length;b.classList.toggle('hide',!nt.length);
   }catch(e){if(epoch===sessionEpoch&&S){s.classList.add('bad');s.querySelector('span').textContent='تعذر التحقق';$('#bellN').classList.add('hide');}}
   finally{if(epoch===sessionEpoch&&S&&ME){clearTimeout(status.t);status.t=setTimeout(status,60000);}}
@@ -2254,9 +2288,9 @@ loadS(); if (S) enter().catch(e => { $('#lerr').textContent = e.message; });
     }
   }
 
-  if (isPreviewContext()) {
+  if (isPreviewContext() || window.MS_CONFIG?.serviceWorker === false) {
     dropPanelServiceWorker();
-  } else if ('serviceWorker' in navigator && window.isSecureContext) {
+  } else if ( 'serviceWorker' in navigator && window.isSecureContext) {
     window.addEventListener('load', function(){
       navigator.serviceWorker.register('/radius/service-worker.js', {scope: '/radius/'})
         .then(function(reg){ console.info('PWA service worker ready:', reg.scope); })

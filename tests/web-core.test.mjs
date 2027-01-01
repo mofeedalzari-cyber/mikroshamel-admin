@@ -8,7 +8,7 @@ const transport=readFileSync(new URL('../public/radius/transport.js',import.meta
 const bootLogout=html.slice(html.indexOf('function logout(){'),html.indexOf('async function enter()'));
 function setup(fetch) {
   const storage=new Map(), nodes=new Map(), elem=()=>({value:'',textContent:'',replaceChildren(){},classList:{add(){},remove(){}},remove(){}});
-  const ctx=vm.createContext({fetch,Date,setTimeout,clearTimeout,AbortController,console,Error,SB:'https://example.invalid',KEY:'mock',SK:'test',sessionStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},document:{body:elem()},$:(id)=>{if(!nodes.has(id))nodes.set(id,elem());return nodes.get(id);},$$:()=>[],close:()=>{},status:()=>{},actionBusy:false,tok:0,ME:{role:'super_admin'}});
+  const ctx=vm.createContext({fetch,Date,setTimeout,clearTimeout,AbortController,console,Error,SB:'https://example.invalid',KEY:'mock',SK:'test',sessionStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},document:{body:elem()},$:(id)=>{if(!nodes.has(id))nodes.set(id,elem());return nodes.get(id);},$$:()=>[],close:()=>{},status:()=>{},actionBusy:false,tok:0,R:{},ME:{role:'super_admin'}});
   vm.runInContext(transport+';this.window=this;',ctx);vm.runInContext(api+'\n'+bootLogout+'\nthis.api={auth,req,logout,loadS,setSession:(x)=>{sessionStorage.setItem(SK,JSON.stringify(x));loadS()},getSession:()=>S};',ctx);
   return ctx.api;
 }
