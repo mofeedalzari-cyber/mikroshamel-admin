@@ -1,6 +1,6 @@
 /* Release-gated administrative UI; no production readiness implied. */
 window.registerRadiusNetworkShares = function(ctx) {
-  const {R, view, rpc, esc, hero, table, btn, pill, $, toast, confirmBox, isSuper} = ctx;
+  const {R, uniqueBy, view, rpc, esc, hero, table, btn, pill, $, toast, confirmBox, isSuper} = ctx;
   R.shares = async alive => {
     const V = view();
     const heading = hero('مشاركة الكروت بين الشبكات', 'ربط شبكات RADIUS مع الحفاظ على ملكية الكروت والأرصدة', 'net');
@@ -9,7 +9,7 @@ window.registerRadiusNetworkShares = function(ctx) {
     const ready = !runtime.error && runtime.data?.production_ready === true;
     const runtimeLinks = new Map((Array.isArray(runtime.data?.links) ? runtime.data.links : []).map(x => [x.id, x.enabled === true]));
     if (!alive()) return;
-    const eligible = (Array.isArray(nas) ? nas : []).filter(n => !n.paused && !n.dup && !n.tunnel?.mismatch);
+    const eligible = uniqueBy((Array.isArray(nas) ? nas : []).filter(n => n.id && !n.paused && !n.dup && !n.tunnel?.mismatch), 'id');
     // Keep NAS IDs for all RPCs; show the owner network name in the primary pickers.
     const groups = new Map();
     for (const n of eligible) {
@@ -61,7 +61,7 @@ window.registerRadiusNetworkShares = function(ctx) {
     if (result.error) {
       list.innerHTML = '<div class="note bad">خدمة إعداد المشاركة غير متاحة. لم يتم تفعيل أي مشاركة. ' + esc(result.error) + '</div>';
     } else {
-      const rows = Array.isArray(result.rows) ? result.rows : [];
+      const rows = uniqueBy(Array.isArray(result.rows) ? result.rows : [], 'id');
       const pilotRows = rows.filter(x => x.status === 'pending_review' && [x.ip_a,x.ip_b].includes('10.99.2.100') && [x.ip_a,x.ip_b].includes('10.99.2.178'));
       const pilotStates = new Map(await Promise.all(pilotRows.map(async x => [x.id, await rpc('radius_share_pilot_status_v1',{p_id:x.id}).catch(e=>({error:e.message}))])));
       if (!alive()) return;
@@ -202,7 +202,7 @@ window.registerRadiusNetworkShares = function(ctx) {
 const legacyRegister=window.registerRadiusNetworkShares;
 /* Owner-level sharing UI. No router selection or live pilot controls. */
 window.registerRadiusNetworkShares = function(ctx) {
-  const {R,view,rpc,esc,hero,table,btn,pill,$,toast,confirmBox,isSuper} = ctx;
+  const {R,uniqueBy,view,rpc,esc,hero,table,btn,pill,$,toast,confirmBox,isSuper} = ctx;
   R.shares = async alive => {
     const V=view();
     const heading=hero('مشاركة الكروت بين الشبكات','مشاركة جميع الكروت بالاتجاهين بين شبكتين','net');
@@ -213,7 +213,7 @@ window.registerRadiusNetworkShares = function(ctx) {
     ]);
     if (!alive()) return;
     const networks=new Map();
-    for (const n of Array.isArray(nas)?nas:[]) {
+    for (const n of uniqueBy(Array.isArray(nas)?nas:[],'id')) {
       if (!n.owner) continue;
       const id=String(n.owner);
       if (!networks.has(id)) networks.set(id,{id,name:n.network||n.name||id,active:0});
@@ -223,7 +223,7 @@ window.registerRadiusNetworkShares = function(ctx) {
       .sort((x,y)=>x.name.localeCompare(y.name,'ar'))
       .map(n=>'<option value="'+esc(n.id)+'">'+esc(n.name)+'</option>').join('');
     const available=runtime?.production_ready===true && Array.isArray(runtime.links);
-    const links=Array.isArray(runtime?.links)?runtime.links:[];
+    const links=uniqueBy(Array.isArray(runtime?.links)?runtime.links:[],'id');
     V.innerHTML=heading+
       (!available?'<div class="note bad">التفعيل العام على مستوى الشبكات غير جاهز من الخادم؛ لم يتم تفعيل أي مشاركة جديدة.</div>':'')+
       (nas?.error?'<div class="note bad">تعذر تحميل الشبكات.</div>':'')+

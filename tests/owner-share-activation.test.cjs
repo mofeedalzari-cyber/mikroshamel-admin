@@ -3,6 +3,7 @@ const {join} = require('node:path');
 const {runInNewContext} = require('node:vm');
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const {uniqueBy} = require('../public/radius/operations-core.js');
 
 const script = readFileSync(join(__dirname, '../public/radius/network-shares.js'), 'utf8');
 
@@ -19,7 +20,7 @@ test('one click activates a distinct eligible pair and verifies it with the serv
   const mutationPending = new Promise(resolve => { release = resolve; });
   runInNewContext(script, {window});
   window.registerRadiusNetworkShares({
-    R, view: () => view, isSuper: () => true, $: id => controls[id],
+    R, uniqueBy, view: () => view, isSuper: () => true, $: id => controls[id],
     esc: String, hero: () => '', btn: () => '', pill: () => '', table: () => '',
     toast: () => {}, confirmBox: () => assert.fail('Activation must not open a confirmation dialog'),
     rpc: async (name, args) => {

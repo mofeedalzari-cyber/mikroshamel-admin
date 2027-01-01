@@ -15,7 +15,21 @@
     function cell(v){var s=String(v==null?'':v);if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
     return '\uFEFF'+[columns.map(function(c){return cell(c[0]);}).join(',')].concat(rows.map(function(r){return columns.map(function(c){return cell(c[1](r));}).join(',');})).join('\r\n');
   }
-  var api={filterRows:filterRows,csv:csv,publicCardColumns:[['الكرت',function(r){return r.username;}],['الباقة',function(r){return r.plan_name;}],['الحالة',function(r){return r.status;}],['السعر',function(r){return r.price;}],['الأيام المتبقية',function(r){return r.valid_left_days;}]]};
+  // Collapse repeated identities only; never use an IP or network name as an identity.
+  function uniqueBy(rows,key){
+    if(rows==null)return [];
+    if(!Array.isArray(rows))throw new TypeError('صيغة البيانات غير صالحة');
+    const seen=new Set();
+    return rows.filter(row=>{
+      const value=row?.[key];
+      if(value==null||value==='')return true;
+      const id=String(value);
+      if(seen.has(id))return false;
+      seen.add(id);
+      return true;
+    });
+  }
+  var api={uniqueBy:uniqueBy,filterRows:filterRows,csv:csv,publicCardColumns:[['الكرت',function(r){return r.username;}],['الباقة',function(r){return r.plan_name;}],['الحالة',function(r){return r.status;}],['السعر',function(r){return r.price;}],['الأيام المتبقية',function(r){return r.valid_left_days;}]]};
   root.RadiusOperationsCore=api;
   if(typeof module==='object')module.exports=api;
 })(typeof window==='object'?window:globalThis);
