@@ -958,14 +958,14 @@ html[data-theme="dark"] a.btn.disabled {
 <script src="/radius/operations.js?v=4601"></script>
 <script src="/radius/activation-review.js?v=4602"></script>
 <script src="/radius/subscription-management.js?v=4600"></script>
-<script src="/radius/app-subscriptions.js?v=4600"></script>
+<script src="/radius/app-subscriptions.js?v=4603"></script>
 <style>#appStats button.tile{font:inherit;text-align:start;cursor:pointer;width:100%;min-width:0}#appStats button.tile[aria-pressed="true"]{outline:2px solid var(--tx);outline-offset:-3px}#appStats button.tile:focus-visible{outline:3px solid var(--tx);outline-offset:-4px}#appPager{margin-top:8px}.app-subscriptions-search{flex-wrap:wrap}</style>
 <style>#rsubStats button.tile{font:inherit;text-align:start;cursor:pointer;width:100%;min-width:0}#rsubStats button.tile[aria-pressed="true"]{outline:2px solid var(--tx);outline-offset:-3px}#rsubStats button.tile:focus-visible{outline:3px solid var(--tx);outline-offset:-4px}.rsub-filters{flex-wrap:wrap}.rsub-filters input{min-width:130px}#rsubPager{margin-top:8px}</style>
 <script src="/radius/network-shares.js?v=4601"></script>
 <script>
 (function () {
 'use strict';
-const C = window.MS_CONFIG, SB = C.url, KEY = C.anonKey, SK = 'ms_session', VER = 'v4.60.2-central-radius';
+const C = window.MS_CONFIG, SB = C.url, KEY = C.anonKey, SK = 'ms_session', VER = 'v4.60.3-central-radius';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 function setTheme(theme){
   const t=theme==='light'?'light':'dark';
@@ -2009,7 +2009,7 @@ R.users = async alive => {
 // ═════ 12) باقات FreeRADIUS (باقات الاشتراك + باقات كل شبكة)
 R.plans = async alive => {
   const t = sessionStorage.getItem('ms_pt') || 'sub';
-  V.innerHTML = hero('باقات FreeRADIUS', 'باقات اشتراك الشبكات في النظام، وباقات السرعة والمدة داخل كل شبكة', 'tag') + tabs('pT', [['sub', 'باقات اشتراك الشبكات'], ['net', 'باقات الشبكات (السرعة والمدة)']], t) + '<div id="pB"></div>';
+  V.innerHTML = hero('باقات FreeRADIUS', 'باقات اشتراك الشبكات في النظام، وباقات السرعة والمدة داخل كل شبكة', 'tag', ME?.role==='super_admin'?'<a class="btn" href="#/app/plans">إعداد تجربة التطبيق المجانية</a>':'') + tabs('pT', [['sub', 'باقات اشتراك الشبكات'], ['net', 'باقات الشبكات (السرعة والمدة)']], t) + '<div id="pB"></div>';
   $$('#pT button').forEach(b => b.onclick = () => { sessionStorage.setItem('ms_pt', b.dataset.t); route(); }); const B = $('#pB');
   if (t === 'sub') {
     const [pl, live] = await Promise.all([rpc('rsub_plans_list', { p_all: true }), rpc('rsub_live_dashboard_stats').catch(() => ({}))]); if (!alive()) return;
@@ -2045,11 +2045,12 @@ const AST = { ACTIVE: ['p-g', 'نشط'], TRIAL: ['p-b', 'تجريبي'], TRIALIN
 const ast = s => pill(...(AST[String(s || '').toUpperCase()] || ['p-x', s || '—']));
 const appManagement=window.registerAppSubscriptions({rpc,$,esc,fmt,dt,day,ago,secs,hero,table,btn,pill,tile,modal,close,toast,storage:sessionStorage,canAdmin:()=>ME?.role==='super_admin',signedIn:()=>!!S&&!!ME});
 R.app = async alive => {
-  const candidate=sessionStorage.getItem('ms_apt');
+  const candidate=['subs','plans','tun'].includes(R.arg)?R.arg:sessionStorage.getItem('ms_apt');
   const t=['subs','plans','tun'].includes(candidate)?candidate:'subs';
+  sessionStorage.setItem('ms_apt',t);
   if(ME?.role!=='super_admin'){V.innerHTML=hero('اشتراكات التطبيق','','card')+'<div class="note bad">هذه الصفحة مخصصة لمدير النظام.</div>';return}
   V.innerHTML = hero('اشتراكات التطبيق', 'مشتركو تطبيق ميكروتك الشامل: الاشتراك، الأجهزة، الراوترات، وباقات التطبيق والأنفاق السحابية', 'card') + tabs('apT', [['subs', 'المشتركون'], ['plans', 'باقات التطبيق'], ['tun', 'الأنفاق السحابية']], t) + '<div id="apB" class="app-subscriptions-content"></div>';
-  $$('#apT button').forEach(b => b.onclick = () => { sessionStorage.setItem('ms_apt', b.dataset.t); route(); }); const B = $('#apB');
+  $$('#apT button').forEach(b => b.onclick = () => { sessionStorage.setItem('ms_apt', b.dataset.t); const hash='#/app/'+b.dataset.t; if(location.hash===hash)route(); else location.hash=hash; }); const B = $('#apB');
   if(t==='subs') return appManagement.subscribers(B,alive);
   if(t==='plans') return appManagement.plans(B,alive);
   else {
