@@ -965,7 +965,7 @@ html[data-theme="dark"] a.btn.disabled {
 <script>
 (function () {
 'use strict';
-const C = window.MS_CONFIG, SB = C.url, KEY = C.anonKey, SK = 'ms_session', VER = 'v4.60.1-central-radius';
+const C = window.MS_CONFIG, SB = C.url, KEY = C.anonKey, SK = 'ms_session', VER = 'v4.60.2-central-radius';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 function setTheme(theme){
   const t=theme==='light'?'light':'dark';
@@ -1156,9 +1156,9 @@ async function route() {
   close();
   if ((R.legacyCards || PAGES.some(p=>p[0]===pg&&p[3]==='super_admin')) && (!ME || ME.role !== 'super_admin')) { location.hash = '#/dash'; return; }
   $$('#side a').forEach(a => { const active = a.dataset.k === (pg === 'net' ? 'nets' : pg); a.classList.toggle('on',active); if(active) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current'); }); document.body.classList.remove('nav');
-  const my=++tok;V=$('#view');V.innerHTML='<div class="note" role="status" aria-live="polite">جاري تحميل البيانات…</div>';
+  const my=++tok;V=$('#view');V.innerHTML='<div class="note" data-route-loading role="status" aria-live="polite">جاري تحميل البيانات…</div>';
   const alive=()=>my===tok&&!!S&&!!ME;
-  let slow=setTimeout(()=>{if(alive()&&V.firstElementChild?.getAttribute('role')==='status')V.innerHTML='<div class="note warn">استغرق التحميل وقتاً أطول من المعتاد. <button class="btn sm" id="rt">إعادة المحاولة</button></div>', $('#rt').onclick=route;},22000);
+  let slow=setTimeout(()=>{if(alive()&&V.firstElementChild?.hasAttribute('data-route-loading'))V.innerHTML='<div class="note warn">استغرق التحميل وقتاً أطول من المعتاد. <button class="btn sm" id="rt">إعادة المحاولة</button></div>', $('#rt').onclick=route;},22000);
   try{await R[pg](alive);}catch(e){if(alive()){V.innerHTML=`<div class="note bad" role="alert">تعذر التحميل: ${esc(e.message)} <button class="btn sm" id="rt">إعادة المحاولة</button></div>`;$('#rt').onclick=route;}}
   finally{clearTimeout(slow);}
   if(alive())window.scrollTo(0,0);
@@ -1171,30 +1171,71 @@ window.registerRadiusActivationReview({R,view:()=>V,rpc,esc,fmt,dt,hero,table,bt
 
 // ═════ 1) لوحة المعلومات
 R.dash = async alive => {
-  const [o, live, d, a, lg] = await Promise.all([rpc('cc_overview'), rpc('rsub_live_dashboard_stats').catch(() => ({})), rpc('radius_super_dash').catch(() => ({})), rpc('rsub_audit_list', { p_limit: 6 }).catch(() => []), rpc('cc_logs').catch(() => ({}))]);
-  if (!alive()) return;
-  const n = o.networks || {}, au = o.auth || {}, db = o.db || {}, pc = db.limit ? db.bytes * 100 / db.limit : 0;
-  const nodes = (o.servers && o.servers.length ? o.servers.map(s => ({ name: s.name, role: s.role, ip: s.public_ip, at: s.status_at, age: s.age, info: s.info || {} })) : (o.nodes || []).map(x => ({ name: x.id, role: x.id === 'main' ? 'primary' : 'backup', at: x.at, age: x.age, info: x.info || {} })));
-  const hrs = (lg.auth_hourly || []).slice(-24), trf = (d.hours || []).slice(-24);
-  V.innerHTML = `<div class="tiles">
-    ${tile('t-blue', 'srv', `${nodes.filter(x => x.age != null && x.age < 180).length}/${nodes.length}`, 'خوادم FreeRADIUS', 'الأساسي + الاحتياطي')}
-    ${tile('t-violet', 'net', fmt(n.total), 'الشبكات المسجلة', `نشطة ${fmt(n.approved)} • موقوفة ${fmt(n.suspended)}`)}
-    ${tile('t-cyan', 'users', fmt(o.online), 'المتصلون الآن', 'كل الشبكات والراوترات')}
-    ${tile('t-green', 'check', fmt(au.ok_24h), 'مصادقة ناجحة', `آخر ساعة ${fmt(au.ok_1h)}`)}
-    ${tile('t-red', 'x', fmt(au.bad_24h), 'مصادقة مرفوضة', `آخر ساعة ${fmt(au.bad_1h)}`)}
-    ${tile('t-gold', 'db', bytes(db.bytes), 'حجم قاعدة البيانات', `${pc.toFixed(1)}% من ${bytes(db.limit)}`)}</div>
-  <div class="grid g32"><div class="grid">
-    ${panel('حركة المصادقة (آخر 24 ساعة)', 'pulse', hrs.length ? chart(hrs, 'ok', 'bad', r => String(r.h || '').slice(11, 16)) + `<div class="leg" style="margin-top:8px"><span><i style="background:#22e08a"></i>ناجحة</span><span><i style="background:#ff4d63"></i>مرفوضة</span><span>• المبيعات 30 يوماً: <b>${fmt(d.sales_30d)}</b> • المشتركون: <b>${fmt(d.subscribers)}</b></span></div>` : '<div class="empty">لا توجد بيانات</div>') + (trf.length ? panel('حركة البيانات (تنزيل/رفع بالساعة)', 'down', chart(trf.map(r => ({ ...r, dd: r.d, uu: r.u })), 'dd', 'uu', r => String(r.h || '').slice(11, 16)) + `<div class="leg" style="margin-top:8px"><span><i style="background:#22e08a"></i>تنزيل</span><span><i style="background:#ff4d63"></i>رفع</span><span>آخر ساعة: ${bytes((trf[trf.length - 1] || {}).d)}</span></div>`) : '')}</div>
-    ${panel('حالة خوادم FreeRADIUS', 'srv', nodes.map(s => srvBox(s)).join('<div style="height:10px"></div>') || '<div class="empty">لا توجد حالة من الوكلاء</div>')}
-  </div>
-  <div class="tiles" style="margin-top:16px">${[['nets', 'إضافة/إدارة شبكة', 'net'], ['vps', 'الخوادم', 'srv'], ['db', 'الاتصال', 'db'], ['backup', 'النسخ الاحتياطي', 'cloud'], ['mon', 'المراقبة', 'pulse']].map(([k, t, i]) => `<a class="tile t-navy" href="#/${k}" style="text-decoration:none"><div class="ti">${I(i)}</div><div><b style="font-size:15px">${esc(t)}</b></div></a>`).join('')}</div>
-  <div class="grid g3">
-    ${panel('الشبكات', 'net', table([['الشبكة', x => esc(x.network || '—')], ['المشتركون', x => fmt(x.subscribers)], ['الكروت', x => fmt(x.cards)]], (d.per_net || []).slice(0, 6)), `<a class="btn sm" href="#/nets">الكل</a>`)}
-    ${panel('آخر العمليات', 'log', `<div class="list">${(a || []).map(x => `<div><span class="dotx ${x.result === 'success' ? 'ok' : 'bad'}"></span><span style="flex:1">${esc(actName(x.action))}</span><small style="color:var(--faint)">${ago(x.at)}</small></div>`).join('') || '<div class="empty">—</div>'}</div>`, `<a class="btn sm" href="#/audit">السجل</a>`)}
-    ${panel('ملخص الاشتراكات', 'clip', `<div class="kv"><span>نشطة</span><b>${fmt(live.active)}</b><span>تجريبية</span><b>${fmt(live.trialing)}</b><span>منتهية</span><b>${fmt(live.expired)}</b><span>موقوفة</span><b>${fmt(live.suspended)}</b><span>تنتهي خلال 7 أيام</span><b>${fmt(live.expiring_7d)}</b><span>الإيراد الشهري (MRR)</span><b>${money(live.mrr_sar)}</b><span>جلسات معلّقة</span><b>${fmt(live.stale_sessions)}</b></div>`)}
-  </div>`;
-  clearTimeout(R.t); R.t = setTimeout(() => { alive() && location.hash.replace('#/', '') in { '': 1, dash: 1 } && route(); }, 60000);
+  // Render independent reads as they settle; never make the whole dashboard wait
+  // for charts, audit, or the slow overview query. The state is scoped to this
+  // route/session. Refreshes retain the last successful results, visibly marked.
+  const requests = [
+    ['overview', 'ملخص الخوادم والشبكات', 'cc_overview', {}],
+    ['subscriptions', 'ملخص الاشتراكات', 'rsub_live_dashboard_stats', {}],
+    ['summary', 'إحصاءات الشبكات', 'radius_super_dash', {}],
+    ['audit', 'سجل العمليات', 'rsub_audit_list', {p_limit:6}],
+    ['logs', 'حركة المصادقة', 'cc_logs', {}]
+  ];
+  const state = Object.fromEntries(requests.map(([key]) => [key, {status:'pending',data:null}]));
+  const sectionEmpty = (key, empty) => '<div class="empty">' + esc(state[key].status==='pending' ? 'جاري التحميل…' : state[key].status==='error' ? 'تعذر تحميل هذا القسم' : empty) + '</div>';
+  const render = () => {
+    if (!alive()) return;
+    const o=state.overview.data||{}, live=state.subscriptions.data||{}, d=state.summary.data||{}, a=state.audit.data||[], lg=state.logs.data||{};
+    const pending=requests.filter(([key])=>state[key].status==='pending').map(([key,label])=>label+(state[key].data!==null?' (آخر بيانات متاحة)':''));
+    const failed=requests.filter(([key])=>state[key].status==='error').map(([key,label])=>label+(state[key].data!==null?' (آخر بيانات متاحة)':''));
+    const notice=(pending.length?'<div class="note" role="status" aria-live="polite">جاري تحديث: '+esc(pending.join('، '))+'</div>':'')+
+      (failed.length?'<div class="note warn" role="alert">تعذر تحديث: '+esc(failed.join('، '))+'</div>':'');
+    const n = o.networks || {}, au = o.auth || {}, db = o.db || {}, pc = db.limit && db.bytes != null ? db.bytes * 100 / db.limit : null;
+    const nodes = (o.servers && o.servers.length ? o.servers.map(s => ({ name: s.name, role: s.role, ip: s.public_ip, at: s.status_at, age: s.age, info: s.info || {} })) : (o.nodes || []).map(x => ({ name: x.id, role: x.id === 'main' ? 'primary' : 'backup', at: x.at, age: x.age, info: x.info || {} })));
+    const hrs = (lg.auth_hourly || []).slice(-24), trf = (d.hours || []).slice(-24);
+    V.innerHTML = `${notice}<div class="tiles">
+      ${tile('t-blue', 'srv', state.overview.data ? `${nodes.filter(x => x.age != null && x.age < 180).length}/${nodes.length}` : "—", 'خوادم FreeRADIUS', 'الأساسي + الاحتياطي')}
+      ${tile('t-violet', 'net', fmt(n.total), 'الشبكات المسجلة', `نشطة ${fmt(n.approved)} • موقوفة ${fmt(n.suspended)}`)}
+      ${tile('t-cyan', 'users', fmt(o.online), 'المتصلون الآن', 'كل الشبكات والراوترات')}
+      ${tile('t-green', 'check', fmt(au.ok_24h), 'مصادقة ناجحة', `آخر ساعة ${fmt(au.ok_1h)}`)}
+      ${tile('t-red', 'x', fmt(au.bad_24h), 'مصادقة مرفوضة', `آخر ساعة ${fmt(au.bad_1h)}`)}
+      ${tile('t-gold', 'db', db.bytes == null ? '—' : bytes(db.bytes), 'حجم قاعدة البيانات', pc == null ? '—' : `${pc.toFixed(1)}% من ${bytes(db.limit)}`)}</div>
+    <div class="grid g32"><div class="grid">
+      ${panel('حركة المصادقة (آخر 24 ساعة)', 'pulse', hrs.length ? chart(hrs, 'ok', 'bad', r => String(r.h || '').slice(11, 16)) + `<div class="leg" style="margin-top:8px"><span><i style="background:#22e08a"></i>ناجحة</span><span><i style="background:#ff4d63"></i>مرفوضة</span><span>• المبيعات 30 يوماً: <b>${fmt(d.sales_30d)}</b> • المشتركون: <b>${fmt(d.subscribers)}</b></span></div>` : sectionEmpty('logs', 'لا توجد بيانات')) + (trf.length ? panel('حركة البيانات (تنزيل/رفع بالساعة)', 'down', chart(trf.map(r => ({ ...r, dd: r.d, uu: r.u })), 'dd', 'uu', r => String(r.h || '').slice(11, 16)) + `<div class="leg" style="margin-top:8px"><span><i style="background:#22e08a"></i>تنزيل</span><span><i style="background:#ff4d63"></i>رفع</span><span>آخر ساعة: ${bytes((trf[trf.length - 1] || {}).d)}</span></div>`) : '')}</div>
+      ${panel('حالة خوادم FreeRADIUS', 'srv', nodes.map(s => srvBox(s)).join('<div style="height:10px"></div>') || sectionEmpty('overview', 'لا توجد حالة من الوكلاء'))}
+    </div>
+    <div class="tiles" style="margin-top:16px">${[['nets', 'إضافة/إدارة شبكة', 'net'], ['vps', 'الخوادم', 'srv'], ['db', 'الاتصال', 'db'], ['backup', 'النسخ الاحتياطي', 'cloud'], ['mon', 'المراقبة', 'pulse']].map(([k, t, i]) => `<a class="tile t-navy" href="#/${k}" style="text-decoration:none"><div class="ti">${I(i)}</div><div><b style="font-size:15px">${esc(t)}</b></div></a>`).join('')}</div>
+    <div class="grid g3">
+      ${panel('الشبكات', 'net', state.summary.data ? table([['الشبكة', x => esc(x.network || '—')], ['المشتركون', x => fmt(x.subscribers)], ['الكروت', x => fmt(x.cards)]], (d.per_net || []).slice(0, 6)) : sectionEmpty('summary', 'لا توجد بيانات'), `<a class="btn sm" href="#/nets">الكل</a>`)}
+      ${panel('آخر العمليات', 'log', `<div class="list">${(a || []).map(x => `<div><span class="dotx ${x.result === 'success' ? 'ok' : 'bad'}"></span><span style="flex:1">${esc(actName(x.action))}</span><small style="color:var(--faint)">${ago(x.at)}</small></div>`).join('') || sectionEmpty('audit', '—')}</div>`, `<a class="btn sm" href="#/audit">السجل</a>`)}
+      ${panel('ملخص الاشتراكات', 'clip', state.subscriptions.data ? `<div class="kv"><span>نشطة</span><b>${fmt(live.active)}</b><span>تجريبية</span><b>${fmt(live.trialing)}</b><span>منتهية</span><b>${fmt(live.expired)}</b><span>موقوفة</span><b>${fmt(live.suspended)}</b><span>تنتهي خلال 7 أيام</span><b>${fmt(live.expiring_7d)}</b><span>الإيراد الشهري (MRR)</span><b>${money(live.mrr_sar)}</b><span>جلسات معلّقة</span><b>${fmt(live.stale_sessions)}</b></div>` : sectionEmpty('subscriptions', 'لا توجد بيانات'))}
+    </div>`;
+  };
+  const refreshDashboard = async () => {
+    if (!alive()) return;
+    for (const [key] of requests) state[key].status='pending';
+    render();
+    await Promise.all(requests.map(async ([key,,name,args]) => {
+      try {
+        const data=await rpc(name,args);
+        if (!alive()) return;
+        state[key].data=data;
+        state[key].status='ready';
+      } catch (e) {
+        if (!alive()) return;
+        state[key].status='error';
+      }
+      render();
+    }));
+    if (!alive()) return;
+    clearTimeout(R.t);
+    R.t=setTimeout(() => {
+      if (alive() && ['','dash'].includes(location.hash.replace('#/',''))) refreshDashboard().catch(e=>{if(alive())toast('تعذر تحديث لوحة المعلومات',true);});
+    },60000);
+  };
+  await refreshDashboard();
 };
+
 const ROLE = { primary: ['p-g', 'أساسي'], backup: ['p-b', 'احتياطي'], standby: ['p-x', 'جاهز'] };
 function srvState(s) { if (s.age == null) return ['', 'لا يرسل حالة']; if (s.age > 180) return ['bad', 'لا يرسل منذ ' + secs(s.age)]; const r = s.info && s.info.radius; return r && r !== 'active' ? ['bad', 'FreeRADIUS: ' + r] : ['ok', 'متصل']; }
 function srvBox(s) {
