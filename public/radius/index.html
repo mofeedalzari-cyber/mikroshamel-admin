@@ -955,7 +955,7 @@ html[data-theme="dark"] a.btn.disabled {
 <script>window.MS_CONFIG={"url": "https://yvykqdaqfbzzvouytfop.supabase.co", "anonKey": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inl2eWtxZGFxZmJ6enZvdXl0Zm9wIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAzMzg2NzUsImV4cCI6MjEwNTkxNDY3NX0.wsLvEDIAX5FRQtmS9dySPP0ieGWsFJh8VhwCdaXdURY"};</script>
 <script src="/radius/transport.js?v=4600"></script>
 <script src="/radius/operations-core.js?v=4601"></script>
-<script src="/radius/operations.js?v=4601"></script>
+<script src="/radius/operations.js?v=4604"></script>
 <script src="/radius/activation-review.js?v=4602"></script>
 <script src="/radius/subscription-management.js?v=4600"></script>
 <script src="/radius/app-subscriptions.js?v=4603"></script>
@@ -965,7 +965,7 @@ html[data-theme="dark"] a.btn.disabled {
 <script>
 (function () {
 'use strict';
-const C = window.MS_CONFIG, SB = C.url, KEY = C.anonKey, SK = 'ms_session', VER = 'v4.60.3-central-radius';
+const C = window.MS_CONFIG, SB = C.url, KEY = C.anonKey, SK = 'ms_session', VER = 'v4.60.4-central-radius';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 function setTheme(theme){
   const t=theme==='light'?'light':'dark';
@@ -1126,16 +1126,16 @@ const uniqueBy = window.RadiusOperationsCore.uniqueBy;
 const PAGES = [
   ['dash', 'لوحة المعلومات', 'home'], ['vps', 'إدارة الخوادم (VPS)', 'srv'], ['radius', 'إعدادات FreeRADIUS', 'gear'], ['nets', 'الشبكات والكروت', 'net'],
   ['shares', 'مشاركة الكروت بين الشبكات', 'net', 'super_admin'],
-  ['nas', 'الراوترات (NAS)', 'router'], ['ip', 'مجموعات عناوين IP', 'ip', 'super_admin'], ['db', 'اتصال قاعدة البيانات', 'db'], ['backup', 'النسخ الاحتياطي والاستعادة', 'cloud'],
-  ['sessions', 'جلسات FreeRADIUS', 'wifi'], ['reports', 'التقارير', 'log'], ['mon', 'المراقبة والتنبيهات', 'bell'], ['audit', 'سجل العمليات', 'log'], ['users', 'الصلاحيات والمستخدمين', 'users'], ['plans', 'باقات FreeRADIUS', 'tag'],
+  ['nas', 'الراوترات (NAS)', 'router'], ['db', 'اتصال قاعدة البيانات', 'db'], ['backup', 'النسخ الاحتياطي والاستعادة', 'cloud'],
+  ['reports', 'التقارير', 'log'], ['mon', 'المراقبة والتنبيهات', 'bell'], ['audit', 'سجل العمليات', 'log'], ['users', 'الصلاحيات والمستخدمين', 'users'], ['plans', 'باقات FreeRADIUS', 'tag'],
   ['activations', 'طلبات تفعيل الراديوس', 'shield', 'super_admin'], ['reqs', 'طلبات الاشتراك', 'clip'], ['app', 'اشتراكات التطبيق', 'card', 'super_admin'], ['settings', 'إعدادات النظام', 'sliders']];
 let V, ME = null, tok = 0;
 function nav() {
   const pages = PAGES.filter(([, , , role]) => !role || ME?.role === role);
   const sections = [
     ['الرئيسية', ['dash']],
-    ['الشبكات والراديوس', ['vps','radius','nets','shares','nas','ip']],
-    ['البيانات والمراقبة', ['db','backup','sessions','reports','mon','audit']],
+    ['الشبكات والراديوس', ['vps','radius','nets','shares','nas']],
+    ['البيانات والمراقبة', ['db','backup','reports','mon','audit']],
     ['الإدارة والاشتراكات', ['users','plans','activations','reqs','app','settings']]
   ];
   const renderLink = ([k,t,i]) => '<a href="#/' + k + '" data-k="' + k + '">' + I(i) + '<span>' + esc(t) + '</span></a>';
@@ -1149,6 +1149,7 @@ function nav() {
 async function route() {
   if(!S||!ME)return;
   const parts = (location.hash.replace(/^#\//, '') || 'dash').split('/'), k = parts[0], pg = k==='cards' ? 'nets' : typeof R[k]==='function' && Object.hasOwn(R,k) ? k : 'dash';
+  if (k==='ip'||k==='sessions') { location.hash='#/dash'; return; }
   try { R.arg = parts[1] ? decodeURIComponent(parts[1]) : null; } catch { R.arg = null; }
   R.tab = parts[2] || 'cards';
   R.legacyCards = k === 'cards';
@@ -1731,34 +1732,6 @@ function netPlans(B, own, pl, allowDelete = true) {
   ON('[data-d]', 'click', async b => { const p = pl[b.dataset.d]; if (await confirmBox('حذف الباقة', `${esc(p.name)} — تُرفض إذا كانت عليها كروت.`, 'حذف', true)) run(() => rpc('rsub_owner_plan_remove', { p_owner: own, p_id: p.id }), 'حُذفت'); });
 }
 
-// ═════ 6) مجموعات عناوين المشتركين (Framed-Pool)
-R.ip = async alive => {
-  const [rawPools, nets] = await Promise.all([rpc('cc_pools'), rpc('cc_networks')]); if (!alive()) return;
-  const d = rawPools || {};
-  const pools = d.pools || [], total = pools.reduce((a, p) => a + (+p.size || 0), 0);
-  V.innerHTML = hero('إدارة عناوين IP', 'نطاقات عناوين المشتركين (Framed-Pool) وتوزيعها على الشبكات والباقات', 'ip', btn('pAdd', 'إضافة نطاق جديد', 'b-em', 'plus') + btn('pTog', d.enabled_globally ? 'تعطيل الميزة' : 'تفعيل الميزة (إعداد فقط)', d.enabled_globally ? 'b-red' : '')) +
-   `<div class="tiles">${tile('t-blue', 'ip', fmt(pools.length), 'النطاقات')}${tile('t-green', 'check', fmt(pools.filter(p => p.enabled).length), 'مفعّلة')}${tile('t-violet', 'net', fmt(total), 'إجمالي العناوين')}${tile('t-red', 'ban', fmt(pools.filter(p => (p.conflicts || []).length).length), 'نطاقات متداخلة')}${tile('t-gold', 'clock', fmt(pools.filter(p => !p.router_verified_at).length), 'لم يُتحقق على الراوتر')}</div>
-   <div class="note ${d.enabled_globally ? 'warn' : ''}">${d.enabled_globally ? 'الميزة مفعّلة: سيُرسل Framed-Pool للكرت المطابق عند المصادقة.' : 'الميزة <b>معطّلة</b> (افتراضي).'} لا تُفعّلها إلا بعد تعريف الـ pool بالاسم نفسه على الراوتر واختبار كرت تجريبي.</div>
-   <div class="panel">${pools.length ? '' : `<div class="note"><b>لا توجد نطاقات IP مضافة بعد.</b><br>اضغط «إضافة نطاق جديد» لإضافة نطاق مثل <span class="ltr">10.10.0.10 – 10.10.0.250</span> وربطه بالشبكة المطلوبة.</div>`}${table([['النطاق', p => `<span class="ltr">${esc(p.range_start)} – ${esc(p.range_end)}</span>`], ['الاسم', p => `<b class="ltr">${esc(p.name)}</b>`], ['العناوين', p => fmt(p.size)], ['البوابة', p => `<span class="ltr">${esc(p.gateway || '—')}</span>`], ['DNS', p => `<span class="ltr" style="font-size:12px">${esc([p.dns1, p.dns2].filter(Boolean).join(', ') || '—')}</span>`], ['الشبكة / الباقة', p => esc(p.network || 'قالب عام') + (p.plan ? `<div style="color:var(--faint);font-size:12px">${esc(p.plan)}</div>` : '')],
-     ['الحالة', p => (p.enabled ? pill('p-g', 'نشط') : pill('p-x', 'معطّل')) + ' ' + (p.router_verified_at ? pill('p-g', 'على الراوتر') : pill('p-y', 'لم يُتحقق'))], ['تداخل', p => (p.conflicts || []).length ? pill(p.conflicts.some(c => c.same_network) ? 'p-r' : 'p-y', p.conflicts.map(c => c.name).join(', ')) : pill('p-g', 'لا')],
-     ['الإجراءات', (p, i) => `<div class="acts"><button class="btn sm" data-e="${i}">تعديل</button><button class="btn sm b-blue" data-v="${i}">تحقق</button><button class="btn sm b-red" data-d="${i}">حذف</button></div>`]], pools, 'لا توجد نطاقات')}</div>`;
-  $('#pTog').onclick = async () => { const on = !d.enabled_globally; if (await confirmBox(on ? 'تفعيل ميزة IP Pools' : 'تعطيل الميزة', 'إعداد فقط — لا يتغير أي رد مصادقة الآن.', 'تأكيد', !on)) run(() => rpc('cc_setting_set', { p_key: 'ip_pools_enabled', p_val: on }), 'حُفظ'); };
-  const form = p => { p = p || { enabled: false };
-    modal(`<h3>${p.id ? 'تعديل' : 'إضافة'} نطاق</h3><div class="f2"><div><label>اسم الـ pool على الراوتر</label><input id="q1" class="ltr" value="${esc(p.name || '')}"></div><div><label>الشبكة</label><select id="q2"><option value="">قالب عام</option>${nets.map(n => `<option value="${n.owner}" ${p.owner === n.owner ? 'selected' : ''}>${esc(n.name)}</option>`).join('')}</select></div>
-     <div><label>بداية النطاق</label><input id="q3" class="ltr" value="${esc(p.range_start || '')}"></div><div><label>نهاية النطاق</label><input id="q4" class="ltr" value="${esc(p.range_end || '')}"></div><div><label>البوابة</label><input id="q5" class="ltr" value="${esc(p.gateway || '')}"></div><div><label>الباقة</label><select id="q6"><option value="">كل الباقات</option></select></div>
-     <div><label>DNS 1</label><input id="q7" class="ltr" value="${esc(p.dns1 || '')}"></div><div><label>DNS 2</label><input id="q8" class="ltr" value="${esc(p.dns2 || '')}"></div></div>
-     <div class="sw"><span>مفعّل</span><input type="checkbox" class="tg" id="q9" ${p.enabled ? 'checked' : ''}></div><label>ملاحظات</label><textarea id="q10" rows="2">${esc(p.notes || '')}</textarea>
-     <div class="mact"><button class="btn b-em" id="qs">حفظ</button><button class="btn" id="qx">إلغاء</button></div>`, true);
-    const lp = async () => { const o = $('#q2').value, s = $('#q6'); s.innerHTML = '<option value="">كل الباقات</option>'; if (!o) return; const pl = await rpc('rsub_owner_plans', { p_owner: o }).catch(() => []); s.innerHTML += pl.map(x => `<option value="${x.id}" ${p.plan_id === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join(''); };
-    $('#q2').onchange = lp; lp(); $('#qx').onclick = close;
-    $('#qs').onclick = () => run(() => rpc('cc_pool_save', { p: { id: p.id, name: $('#q1').value.trim(), owner: $('#q2').value || null, range_start: $('#q3').value.trim(), range_end: $('#q4').value.trim(), gateway: $('#q5').value.trim(), plan_id: $('#q6').value || null, dns1: $('#q7').value.trim(), dns2: $('#q8').value.trim(), enabled: $('#q9').checked, notes: $('#q10').value } }), null, r => { toast((r.conflicts || []).length ? 'حُفظ — يتداخل مع شبكة أخرى' : 'حُفظ', (r.conflicts || []).length > 0); close(); route(); });
-  };
-  $('#pAdd').onclick = () => form(null); ON('[data-e]', 'click', b => form(pools[b.dataset.e]));
-  ON('[data-d]', 'click', async b => { const p = pools[b.dataset.d]; if (await confirmBox('حذف النطاق', esc(p.name), 'حذف', true)) run(() => rpc('cc_pool_delete', { p_id: p.id }), 'حُذف'); });
-  ON('[data-v]', 'click', b => { const p = pools[b.dataset.v]; modal(`<h3>التحقق على الراوتر</h3><div class="note">نفّذ على راوتر الشبكة ثم سجّل النتيجة:</div><div class="pre">/ip pool print where name="${esc(p.name)}"</div><div class="mact"><button class="btn b-em" id="v1">موجود ومطابق</button><button class="btn b-red" id="v2">غير موجود</button><button class="btn" id="v3">إغلاق</button></div>`);
-    const m = f => run(() => rpc('cc_pool_mark_verified', { p_id: p.id, p_found: f, p_details: { by: 'manual' } }), 'سُجّل', () => { close(); route(); }); $('#v1').onclick = () => m(true); $('#v2').onclick = () => m(false); $('#v3').onclick = close; });
-};
-
 // ═════ 7) اتصال قاعدة البيانات (+ أدوات القاعدة)
 R.db = async alive => {
   const t = sessionStorage.getItem('ms_dbt') || 'conn';
@@ -2163,7 +2136,7 @@ R.settings = async alive => {
   V.innerHTML = hero('إعدادات النظام', 'الإعدادات العامة للاشتراكات، القاعدة، والميزات', 'sliders') +
    `<div class="grid g3">${panel('الفترة التجريبية للشبكات الجديدة', 'clock', `<div class="sw"><span>تفعيل الفترة التجريبية</span><input type="checkbox" class="tg" id="trE" ${S2.trial_enabled === true || S2.trial_enabled === 'true' ? 'checked' : ''}></div><label>عدد الأيام</label><div class="acts"><input id="trD" type="number" value="${esc(S2.trial_days ?? 7)}"><button class="btn b-em" id="trS">حفظ</button></div>`)}
     ${panel('حد مساحة قاعدة البيانات', 'db', `<div class="kv"><span>المستخدم</span><b>${bytes(sz.bytes)}</b><span>الحد الحالي</span><b>${bytes(sz.limit)}</b></div><label>الحد (MB) — Pro = 8192</label><div class="acts"><input id="dbL" type="number" value="${Math.round((sz.limit || 0) / 1048576)}"><button class="btn b-em" id="dbS">حفظ</button></div>`)}
-    ${panel('الميزات', 'bolt', `${ME.role === 'super_admin' ? '<a class="btn sm" href="#/ip">إدارة مجموعات العناوين</a>' : ''}<div class="sw"><span>دفع الإعدادات للخوادم عبر الوكيل</span><input type="checkbox" class="tg" id="fA" ${F.agent_config_push === true ? 'checked' : ''}></div><a class="btn sm" href="#/radius">إعداد الخادم الاحتياطي</a>
+    ${panel('الميزات', 'bolt', `<div class="sw"><span>دفع الإعدادات للخوادم عبر الوكيل</span><input type="checkbox" class="tg" id="fA" ${F.agent_config_push === true ? 'checked' : ''}></div><a class="btn sm" href="#/radius">إعداد الخادم الاحتياطي</a>
       <div class="note warn" style="margin-top:10px">«دفع الإعدادات» لا يعمل قبل تحديث shamel-agent (المرحلة 4).</div>`)}</div>
     <div class="grid g2" style="margin-top:14px">${panel('الصيانة', 'gear', `<div class="note">تشغيل مهام صيانة الاشتراكات (انتهاء المدد، التنبيهات) يدوياً. آمن ويُشغَّل تلقائياً أيضاً.</div>${btn('mRun', 'تشغيل الصيانة الآن', 'b-blue', 'refresh')}`)}
     ${panel('معلومات النظام', 'srv', `<div class="kv"><span>الإصدار</span><b>${VER}</b><span>المشروع</span><b>${esc(SB.replace('https://', '').split('.')[0])}</b><span>المستخدم</span><b>${esc(S.email || '')}</b><span>آخر تحديث للبيانات</span><b>${dt(o.now)}</b></div>`)}</div>

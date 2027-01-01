@@ -54,14 +54,20 @@ async function check(browser, width) {
   await settle();
   assert.equal(calls.filter(x=>x==='cc_overview').length,1);
   const pages = await page.locator('#side a').evaluateAll(a=>a.map(x=>x.dataset.k));
-  assert.equal(pages.length,19);
-  assert.equal(new Set(pages).size,19);
+  assert.equal(pages.length,17);
+  assert.equal(new Set(pages).size,17);
+  assert(!pages.includes('ip')&&!pages.includes('sessions'));
   const go = async key=>{
     await page.evaluate(k=>{location.hash='#/'+k},key);
     await page.waitForTimeout(50);
     await settle();
   };
   const count = async (selector,n)=>assert.equal(await page.locator(selector).count(),n,selector);
+  for(const removed of ['ip','sessions']){
+    await go(removed);
+    await page.waitForURL(/#\/dash$/);
+    assert.equal(await page.locator('a[href="#/'+removed+'"]').count(),0);
+  }
   for (const key of [...pages,'cards','net/a']) {
     await go(key);
     const buttons = await page.locator('#view .tabs button[data-t]').evaluateAll(a=>a.map(x=>x.dataset.t));
@@ -83,7 +89,7 @@ async function check(browser, width) {
       if (key==='nas') await count('#xt tbody tr',2);
       if (key==='shares') await count('#shareA option',3);
       if (key==='plans' && tab==='net') await count('#planList tbody tr',1);
-      if (key==='settings') await count('#fB,#fP',0);
+      if (key==='settings') await count('#fB,#fP,a[href="#/ip"],a[href="#/sessions"]',0);
     }
   }
   await go('cards');

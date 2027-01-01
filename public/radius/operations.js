@@ -15,36 +15,6 @@
       if(names(rows).includes(selected))select.value=selected;
     }
     function stateName(s){return {active:'نشط',trialing:'تجريبي',expired:'منتهي',suspended:'موقوف',cancelled:'ملغى',paid:'مدفوع',pending:'معلّق',waived:'معفى',new:'جديد',used:'مستخدم',disabled:'معطّل'}[s]||s||'—';}
-    R.sessions=async alive=>{
-      const V=view();let rows=[],shown=[],page=0,sequence=0;
-      V.innerHTML=hero('مركز جلسات FreeRADIUS','الجلسات النشطة والمعلّقة واستهلاك الاتصال — الفصل الفعلي يمر عبر وكيل RADIUS','wifi')+`<section class="ops-workspace"><div class="ops-toolbar"><select id="osKind" aria-label="نوع الجلسات"><option value="active">الجلسات النشطة</option><option value="stale">الجلسات المعلّقة</option></select><input id="osQ" type="search" placeholder="المشترك، الشبكة، الراوتر أو العنوان" aria-label="بحث الجلسات"><select id="osNet" aria-label="الشبكة"><option value="">كل الشبكات</option></select>${btn('osRefresh','تحديث','','refresh')}${btn('osExport','تصدير CSV','','down')}</div><div class="note">الفصل الفعلي يرسل Disconnect إلى NAS عبر وكيل الخادم؛ تأكد أن منفذ CoA/Disconnect في الراوتر مضبوط (الافتراضي في هذه اللوحة 1700).</div><div id="osSummary" class="ops-summary" aria-live="polite"></div><div id="osRows"></div><div class="ops-toolbar"><span id="osRange"></span><span class="grow"></span>${btn('osPrev','السابق')}${btn('osNext','التالي')}</div></section>`;
-      const columns=[['المشترك',r=>`<b class="ltr">${esc(r.username)}</b>`],['الباقة',r=>esc(r.plan||'—')],['الشبكة',r=>esc(r.network||'—')],['عنوان الراوتر',r=>`<span class="ltr">${esc(r.nas_ip||'—')}</span>`],['عنوان المشترك',r=>`<span class="ltr">${esc(r.ip||'—')}</span>`],['الجهاز',r=>`<span class="ltr">${esc(r.mac||'—')}</span>`],['بدء الاتصال',r=>dt(r.started)],['المدة',r=>secs(r.seconds)],['الرفع',r=>bytes(r.bytes_in)],['التنزيل',r=>bytes(r.bytes_out)],['آخر تحديث',r=>ago(r.updated)],['الإجراء',r=>$('#osKind').value==='active'?`<div class="acts"><button class="btn sm b-red" data-os-action="disconnect" data-os-id="${esc(r.id)}">فصل فعلي</button><button class="btn sm b-blue" data-os-action="coa" data-os-id="${esc(r.id)}">CoA</button></div>`:'—']];
-      function draw(){
-        shown=core.filterRows(rows,{q:$('#osQ').value,network:$('#osNet').value});
-        const slice=shown.slice(page*50,page*50+50);
-        $('#osSummary').innerHTML=`<div><strong>${fmt(shown.length)}</strong><span>جلسات في النتائج المستلمة</span></div><div><strong>${bytes(shown.reduce((n,r)=>n+(+r.bytes_in||0),0))}</strong><span>استهلاك الرفع</span></div><div><strong>${bytes(shown.reduce((n,r)=>n+(+r.bytes_out||0),0))}</strong><span>استهلاك التنزيل</span></div>`;
-        $('#osRows').innerHTML=table(columns,slice,'لا توجد جلسات مطابقة');
-        V.querySelectorAll('[data-os-action]').forEach(b=>b.onclick=async()=>{
-          const row=rows.find(x=>String(x.id)===String(b.dataset.osId)); if(!row)return;
-          const action=b.dataset.osAction;
-          const title=action==='disconnect'?'فصل المستخدم فعلياً':'إرسال CoA للجلسة';
-          const body=action==='disconnect'?'سيُرسل Disconnect إلى الراوتر عبر الوكيل، وقد ينقطع اتصال المستخدم فوراً.':'سيُرسل طلب CoA إلى الراوتر؛ النتيجة تعتمد على دعم RouterOS وإعداد المنفذ.';
-          if(!confirmBox||await confirmBox(title,body,action==='disconnect'?'فصل':'إرسال',action==='disconnect')) run(()=>rpc('radius_admin_session_action',{p_id:+row.id,p_action:action}),action==='disconnect'?'أُرسل طلب الفصل':'أُرسل طلب CoA');
-        });
-        $('#osRange').textContent=shown.length?`${fmt(page*50+1)}–${fmt(page*50+slice.length)} من ${fmt(shown.length)}`:'0';
-        $('#osPrev').disabled=page===0;$('#osNext').disabled=(page+1)*50>=shown.length;$('#osExport').disabled=!shown.length;
-      }
-      async function load(){
-        const seq=++sequence;$('#osRefresh').disabled=true;$('#osExport').disabled=true;$('#osRows').innerHTML='<div class="note">جارٍ تحميل الجلسات…</div>';
-        try{const result=await rpc('radius_super_sessions',{p_q:null,p_stale:$('#osKind').value==='stale'});if(!alive()||seq!==sequence)return;if(!Array.isArray(result))throw new Error('صيغة بيانات الجلسات غير متوقعة');rows=uniqueBy(result,'id');page=0;updateNetworks($('#osNet'),rows);draw();}
-        catch(e){if(alive()&&seq===sequence){rows=[];shown=[];$('#osSummary').innerHTML='';$('#osRange').textContent='';$('#osPrev').disabled=true;$('#osNext').disabled=true;$('#osRows').innerHTML=`<div class="note bad">${esc(e.message)}</div>`;}}
-        finally{if(alive()&&seq===sequence)$('#osRefresh').disabled=false;}
-      }
-      $('#osQ').oninput=$('#osNet').onchange=()=>{page=0;draw();};$('#osKind').onchange=$('#osRefresh').onclick=load;
-      $('#osPrev').onclick=()=>{page--;draw();};$('#osNext').onclick=()=>{page++;draw();};
-      $('#osExport').onclick=()=>download('radius-sessions.csv', [['المشترك',r=>r.username],['الشبكة',r=>r.network],['الباقة',r=>r.plan],['عنوان الراوتر',r=>r.nas_ip],['عنوان المشترك',r=>r.ip],['الجهاز',r=>r.mac],['بدء الاتصال',r=>r.started],['آخر تحديث',r=>r.updated],['المدة بالثواني',r=>r.seconds],['الرفع بالبايت',r=>r.bytes_in],['التنزيل بالبايت',r=>r.bytes_out]],shown);
-      await load();
-    };
     R.reports=async alive=>{
       const V=view();let rows=[],shown=[],kind='payments',sequence=0;
       V.innerHTML=hero('تقارير FreeRADIUS','المدفوعات واشتراكات الشبكات','log')+`<section class="ops-workspace"><div class="ops-toolbar"><select id="orKind" aria-label="نوع التقرير"><option value="payments">المدفوعات</option><option value="subscriptions">الاشتراكات والانتهاء</option></select><input id="orQ" type="search" placeholder="بحث بالشبكة أو البريد" aria-label="بحث التقرير"><select id="orNet" aria-label="شبكة التقرير"></select><select id="orStatus" aria-label="حالة التقرير"><option value="">كل الحالات</option></select></div><div class="ops-toolbar"><label>من <input id="orFrom" type="date"></label><label>إلى <input id="orTo" type="date"></label>${btn('orRefresh','تحديث','','refresh')}${btn('orExport','تصدير CSV','','down')}</div><div id="orSummary" class="ops-summary" aria-live="polite"></div><div id="orRows"></div></section>`;
