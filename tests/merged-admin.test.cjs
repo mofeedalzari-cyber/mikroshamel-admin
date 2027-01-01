@@ -86,3 +86,20 @@ test('production service worker and manifest icons are present, and print styles
   assert(fs.existsSync(path.join(root,'radius/operations-print.css')));
   for(const f of ['activation-review.js','subscription-management.js','app-subscriptions.js','transport.js'])assert(html.includes('/radius/'+f));
 });
+
+test('removed IP groups and FreeRADIUS sessions routes redirect without invoking their handlers',async()=>{
+ for(const role of ['super_admin','operator'])for(const page of ['ip','sessions']){
+  const {ctx,calls,R}=router(role,'#/'+page);
+  R[page]=async()=>calls.push(page);
+  await ctx.go();
+  assert.equal(ctx.location.hash,'#/dash');
+  assert.deepEqual(calls,[]);
+ }
+ assert.doesNotMatch(html,/\['ip', 'مجموعات عناوين IP'/);
+ assert.doesNotMatch(html,/\['sessions', 'جلسات FreeRADIUS'/);
+ assert.doesNotMatch(html,/href="#\/(ip|sessions)"/);
+ assert.doesNotMatch(html,/R\.ip\s*=/);
+ const ops=fs.readFileSync(path.join(__dirname,'../public/radius/operations.js'),'utf8');
+ assert.doesNotMatch(ops,/R\.sessions\s*=/);
+ assert.match(ops,/R\.reports\s*=/);
+});
