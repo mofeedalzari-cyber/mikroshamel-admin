@@ -30,10 +30,10 @@ test('trial duration is days and trial cannot be sold',()=>{
  assert.equal(duration({code:'PRO',months:12,bonus_days:3}),'12 شهر + 3 يوم');
  assert.deepEqual(activePaidPlans([trial,{code:'P',active:true},{code:'OLD',active:false}]),[{code:'P',active:true}]);
 });
-test('plan validation mirrors backend trial semantics and preserves configured limit',()=>{
- const data={code:'TRIAL',name:'تجربة',months:'7',price:'0',limit:'',features:'',active:true};
+test('plan validation mirrors backend trial semantics and allows a deliberate limit change',()=>{
+ const data={code:'TRIAL',name:'تجربة',months:'7',price:'0',limit:'6',features:'',active:true};
  const p=planPayload(data,{code:'TRIAL',max_routers:2});
- assert.equal(p.p_months,7);assert.equal(p.p_price,1);assert.equal(p.p_active,false);assert.equal(p.p_max_routers,2);
+ assert.equal(p.p_months,7);assert.equal(p.p_price,1);assert.equal(p.p_active,false);assert.equal(p.p_max_routers,6);assert.throws(()=>planPayload({...data,limit:''},{code:'TRIAL',max_routers:4}));assert.throws(()=>planPayload({...data,limit:'0'},{code:'TRIAL'}));
  assert.throws(()=>planPayload({...data,months:'91'},{code:'TRIAL'}));
  assert.throws(()=>planPayload(data,null));
  const paid={code:'X',name:'Plan',months:'12',price:'100',limit:'',features:'feature',active:true};
@@ -61,7 +61,7 @@ function fixture({mode='',apiOverride,tab='subs'}={}){
  }
  node('appFilter').value=mode;node('appOrder').value='updated';
  const all=[...Array.from({length:524},(_,i)=>row('EXPIRED',i+1)),...Array.from({length:24},(_,i)=>row('ACTIVE',i+525)),...Array.from({length:13},(_,i)=>row('TRIAL',i+549)),...Array.from({length:2},(_,i)=>row('SUSPENDED',i+562))];
- const planSet=[{code:'TRIAL',months:7,price_sar:1,name_ar:'Trial',active:false},{code:'P',months:12,price_sar:100,name_ar:'Paid',active:true}];
+ const planSet=[{code:'TRIAL',months:7,price_sar:1,name_ar:'Trial',active:false,max_routers:4},{code:'P',months:12,price_sar:100,name_ar:'Paid',active:true}];
  const context={rpc:async(n,a)=>{
   calls.push({n,a});
   if(apiOverride){const result=apiOverride(n,a);if(result!==undefined)return result}
@@ -140,4 +140,26 @@ test('plans display free trial in days and do not offer delete action for trial'
 test('failed plan read disables add action to prevent unintentional upsert',async()=>{
  const f=fixture({tab:'plans',apiOverride:n=>n==='admin_list_plans'?Promise.reject(Error('fail')):undefined});
  await f.start();assert.equal(f.node('appPlanAdd').disabled,true);
+});
+
+test('trial remains visible under paid filters and saves the edited router limit only through the approved admin RPC',async()=>{
+ let returned={code:'TRIAL',months:7,price_sar:1,name_ar:'Trial',active:false,max_routers:4};
+ const f=fixture({tab:'plans',apiOverride:(n,a)=>{
+  if(n==='admin_list_plans')return [returned,{code:'P',months:12,name_ar:'Paid',active:true,price_sar:100}];
+  if(n==='admin_save_plan_v2'){returned={...returned,max_routers:a.p_max_routers,months:a.p_months};return returned}
+ }});
+ await f.start();
+ f.node('appPlanState').value='active';f.node('appPlanQuery').value='Paid';f.node('appPlanState').onchange();
+ assert.match(f.node('appPlanRows').innerHTML,/التجربة المجانية مثبتة/);
+ assert.match(f.node('appPlanRows').innerHTML,/4 راوترات/);
+ assert.match(f.node('appPlanRows').innerHTML,/Paid/);
+ f.node('appPlanRows').buttons.find(b=>b.dataset.appAction==='edit'&&b.dataset.appI==='0').onclick();
+ const dialog=f.node('mbox').innerHTML;
+ assert.match(dialog,/عدد الراوترات المسموح بها/);
+ assert.match(dialog,/id="appPlanLimit"[^>]*value="4"/);
+ f.node('appCode').value='TRIAL';f.node('appPlanName').value='Trial';f.node('appMonths').value='7';f.node('appPlanLimit').value='6';f.node('appFeatures').value='';
+ await f.node('appActionForm').onsubmit({preventDefault(){}});
+ const save=f.calls.find(x=>x.n==='admin_save_plan_v2');
+ assert.equal(save.a.p_code,'TRIAL');assert.equal(save.a.p_months,7);assert.equal(save.a.p_active,false);assert.equal(save.a.p_max_routers,6);
+ assert.match(f.node('appPlanRows').innerHTML,/6 راوترات/);assert.equal(f.messages.length,1);
 });
