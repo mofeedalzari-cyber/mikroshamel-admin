@@ -2050,7 +2050,7 @@ R.app = async alive => {
   sessionStorage.setItem('ms_apt',t);
   if(ME?.role!=='super_admin'){V.innerHTML=hero('اشتراكات التطبيق','','card')+'<div class="note bad">هذه الصفحة مخصصة لمدير النظام.</div>';return}
   V.innerHTML = hero('اشتراكات التطبيق', 'مشتركو تطبيق ميكروتك الشامل: الاشتراك، الأجهزة، الراوترات، وباقات التطبيق والأنفاق السحابية', 'card') + tabs('apT', [['subs', 'المشتركون'], ['plans', 'باقات التطبيق'], ['tun', 'الأنفاق السحابية']], t) + '<div id="apB" class="app-subscriptions-content"></div>';
-  $('#apT button').forEach(b => b.onclick = () => { sessionStorage.setItem('ms_apt', b.dataset.t); const hash='#/app/'+b.dataset.t; if(location.hash===hash)route(); else location.hash=hash; }); const B = $('#apB');
+  $$('#apT button').forEach(b => b.onclick = () => { sessionStorage.setItem('ms_apt', b.dataset.t); const hash='#/app/'+b.dataset.t; if(location.hash===hash)route(); else location.hash=hash; }); const B = $('#apB');
   if(t==='subs') return appManagement.subscribers(B,alive);
   if(t==='plans') return appManagement.plans(B,alive);
   else {
