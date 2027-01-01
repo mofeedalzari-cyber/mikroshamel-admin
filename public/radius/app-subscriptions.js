@@ -18,6 +18,7 @@ function parsePage(data,mode){
  return data;
 }
 const isTrial=p=>p.code==='TRIAL';
+const trialRouterLimit=p=>p.max_routers??4; // matches the existing server-side default for TRIAL
 const duration=p=>String(p.months??'—')+(isTrial(p)?' يوم':' شهر')+(!isTrial(p)&&Number(p.bonus_days)>0?' + '+p.bonus_days+' يوم':'');
 const activePaidPlans=plans=>plans.filter(p=>p.active===true&&!isTrial(p));
 function planPayload(fields,existing){
@@ -26,7 +27,7 @@ function planPayload(fields,existing){
  if(features.length>2000)throw Error('المزايا بحد أقصى 2000 حرف');
  if(!existing&&code==='TRIAL')throw Error('عدّل باقة التجربة الموجودة بدلاً من إنشائها');
  const months=num(fields.months,1,trial?90:36),price=trial?1:num(fields.price,1,100000);
- return {p_code:existing?existing.code:code||null,p_name:name,p_months:months,p_price:price,p_active:trial?false:!!fields.active,p_max_routers:trial?(existing.max_routers??null):planLimit(fields.limit),p_features:features||null};
+ return {p_code:existing?existing.code:code||null,p_name:name,p_months:months,p_price:price,p_active:trial?false:!!fields.active,p_max_routers:trial?num(fields.limit,1,1000):planLimit(fields.limit),p_features:features||null};
 }
 function latestRequest(){let n=0;return {start:()=>++n,valid:i=>n===i}}
 root.registerAppSubscriptions=function(ctx){
@@ -204,11 +205,15 @@ root.registerAppSubscriptions=function(ctx){
   function draw(){
    if(!active()||busy||!loaded)return;
    const q=trim(node('appPlanQuery').value).toLowerCase(),f=node('appPlanState').value;
-   const shown=rows.filter(p=>(!q||[p.code,p.name_ar].some(v=>String(v??'').toLowerCase().includes(q)))&&(!f||f==='trial'&&isTrial(p)||f==='active'&&!isTrial(p)&&p.active||f==='inactive'&&!isTrial(p)&&!p.active));
-   out.innerHTML='<div class="note">عرض '+fmt(shown.length)+' من '+fmt(rows.length)+'</div>'+table([
+   const trial=rows.find(isTrial);
+   // The free trial is a configuration record, not an inactive paid plan.
+   // Keep it visible even while filtering paid plans.
+   const paid=rows.filter(p=>!isTrial(p)&&(!q||[p.code,p.name_ar].some(v=>String(v??'').toLowerCase().includes(q)))&&(!f||f==='active'&&p.active||f==='inactive'&&!p.active));
+   const shown=[...(trial?[trial]:[]),...paid];
+   out.innerHTML=(trial?'<div class="note">التجربة المجانية مثبتة أعلى قائمة الباقات؛ مدتها '+esc(duration(trial))+'، والحد المسموح '+fmt(trialRouterLimit(trial))+' راوترات. اختر تعديل لتغيير العدد.</div>':'<div class="note warn">لم يعثر الخادم على إعداد التجربة المجانية.</div>')+'<div class="note">عرض '+fmt(shown.length)+' من '+fmt(rows.length)+'</div>'+table([
     ['الباقة',p=>'<b>'+esc(p.name_ar||p.code)+'</b><div class="ltr" style="color:var(--faint)">'+esc(p.code)+'</div>'],
     ['المدة',p=>esc(duration(p))],['السعر',p=>isTrial(p)?'مجانية':money(p.price_sar)],
-    ['حد الراوترات',p=>isTrial(p)?'راوتر واحد افتراضيًا':p.max_routers==null?'غير محدود':fmt(p.max_routers)],
+    ['حد الراوترات',p=>isTrial(p)?fmt(trialRouterLimit(p))+(p.max_routers==null?' (افتراضي)':''):p.max_routers==null?'غير محدود':fmt(p.max_routers)],
     ['المزايا',p=>esc(String(p.features||'—').replace(/\n/g,' • '))],
     ['الحالة',p=>isTrial(p)?pill('p-b','إعداد التجربة'):p.active?pill('p-g','نشطة'):pill('p-r','موقوفة')],
     ['الإجراءات',(p,i)=>'<div class="acts">'+action('edit',i,'تعديل')+(isTrial(p)?'':action('delete',i,'حذف / إيقاف','b-red'))+'</div>']
@@ -229,15 +234,15 @@ root.registerAppSubscriptions=function(ctx){
   function edit(p){
    const trial=!!p&&isTrial(p),initial=p||{months:1,price_sar:'',active:true};
    ui.form(p?'تعديل باقة':'إضافة باقة تطبيق','<div class="f2"><div><label>الرمز (فارغ = تلقائي)</label><input id="appCode" class="ltr" value="'+esc(initial.code||'')+'" '+(p?'readonly':'')+'></div><div><label>الاسم</label><input id="appPlanName" maxlength="40" required value="'+esc(initial.name_ar||'')+'"></div><div><label>المدة ('+(trial?'أيام':'أشهر')+')</label><input id="appMonths" type="number" min="1" max="'+(trial?90:36)+'" step="1" required value="'+esc(initial.months)+'"></div>'+
-    (trial?'<div class="note">التجربة مجانية وليست باقة للبيع.</div>':'<div><label>السعر (ر.س)</label><input id="appPrice" type="number" min="1" max="100000" step="1" required value="'+esc(initial.price_sar)+'"></div><div><label>حد الراوترات (فارغ = غير محدود)</label><input id="appPlanLimit" type="number" min="1" max="1000" step="1" value="'+esc(initial.max_routers??'')+'"></div>')+'</div>'+
+    (trial?'<div class="note">التجربة مجانية وليست باقة للبيع. تغيير الحد الافتراضي لا يغيّر تاريخ انتهاء التجارب الجارية أو الحدود الخاصة للحسابات.</div><div><label>عدد الراوترات المسموح بها</label><input id="appPlanLimit" type="number" min="1" max="1000" step="1" required value="'+esc(trialRouterLimit(initial))+'"></div>':'<div><label>السعر (ر.س)</label><input id="appPrice" type="number" min="1" max="100000" step="1" required value="'+esc(initial.price_sar)+'"></div><div><label>حد الراوترات (فارغ = غير محدود)</label><input id="appPlanLimit" type="number" min="1" max="1000" step="1" value="'+esc(initial.max_routers??'')+'"></div>')+'</div>'+
     (!trial&&Number(initial.bonus_days)>0?'<div class="note">الأيام الإضافية الحالية: '+fmt(initial.bonus_days)+' (تبقى كما هي).</div>':'')+
     '<label>المزايا</label><textarea id="appFeatures" maxlength="2000" rows="3">'+esc(initial.features||'')+'</textarea>'+
     (!trial?'<div class="sw"><span>نشطة</span><input id="appPlanActive" class="tg" type="checkbox" '+(initial.active?'checked':'')+'></div>':''),
     'حفظ',()=>{
      const code=trim(val('appCode'));
      if(!p&&code&&rows.some(x=>x.code===code))throw Error('رمز الباقة موجود. اختر تعديل الباقة بدلاً من إنشاء نسخة.');
-     const data=planPayload({code,name:val('appPlanName'),months:val('appMonths'),price:trial?1:val('appPrice'),limit:trial?'':val('appPlanLimit'),active:trial?false:$('#appPlanActive').checked,features:val('appFeatures')},p);
-     return rpc('admin_save_plan_v2',data);
+     const data=planPayload({code,name:val('appPlanName'),months:val('appMonths'),price:trial?1:val('appPrice'),limit:val('appPlanLimit'),active:trial?false:$('#appPlanActive').checked,features:val('appFeatures')},p);
+     return rpc('admin_save_plan_v2',data).then(r=>trial?validResult(r,v=>v.code==='TRIAL'&&Number(v.max_routers)===data.p_max_routers&&Number(v.months)===data.p_months&&v.active===false):r);
     },{check:r=>typeof r.code==='string'&&(!p||r.code===p.code)});
   }
   node('appPlanAdd').onclick=()=>{if(loaded&&!busy&&!ui.isSaving())edit(null)};refresh.onclick=load;node('appPlanState').onchange=draw;node('appPlanQuery').oninput=draw;
